@@ -581,6 +581,16 @@ document.getElementById('form-join-code').addEventListener('submit', (event) => 
     joinRoom(id, pass);
 });
 
+const lobbyPanels = document.querySelectorAll('#screen-lobby details.panel');
+lobbyPanels.forEach((panel) => {
+    panel.addEventListener('toggle', () => {
+        if (!panel.open) return;
+        lobbyPanels.forEach((other) => {
+            if (other !== panel) other.open = false;
+        });
+    });
+});
+
 document.getElementById('form-join-dialog').addEventListener('submit', (event) => {
     event.preventDefault();
     const password = dom.joinDialogPassword.value.trim();
