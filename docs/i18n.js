@@ -1,5 +1,6 @@
 'use strict';
 
+(function () {
 const STORAGE_KEY = 'numix-lang';
 
 const translations = {
@@ -227,3 +228,4 @@ document.addEventListener('DOMContentLoaded', () => {
         langSelect.addEventListener('change', () => setLocale(langSelect.value));
     }
 });
+})();

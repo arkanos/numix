@@ -3,7 +3,9 @@
 const WS_URL = 'wss://numix-backend-gt7g.onrender.com';
 const TOAST_DURATION_MS = 4500;
 
-const t = (...args) => window.NumixI18n.t(...args);
+function tr(...args) {
+    return window.NumixI18n.t(...args);
+}
 
 const state = {
     ws: null,
@@ -54,13 +56,13 @@ function showError(data) {
     const code = data?.code ?? 'UNKNOWN';
     const params = data?.params ?? {};
     const key = `error.${code}`;
-    const translated = t(key, params);
-    showToast(translated === key ? t('error.UNKNOWN') : translated, 'error');
+    const translated = tr(key, params);
+    showToast(translated === key ? tr('error.UNKNOWN') : translated, 'error');
 }
 
 function setConnectionStatus(mode, labelKey) {
     dom.connectionStatus.className = `connection-status connection-status--${mode}`;
-    dom.connectionStatus.textContent = t(labelKey);
+    dom.connectionStatus.textContent = tr(labelKey);
 }
 
 function showScreen(screenId) {
@@ -78,11 +80,11 @@ function formatAttemptsLeft(maxAttempts, used = 0) {
 
 function updateSetupLead() {
     const lead = document.getElementById('setup-lead');
-    if (lead) lead.textContent = t('setup.lead', { seconds: state.setupSecondsRemaining });
+    if (lead) lead.textContent = tr('setup.lead', { seconds: state.setupSecondsRemaining });
 }
 
 function refreshDynamicUi() {
-    dom.gameBoard.setAttribute('aria-label', t('game.boardLabel'));
+    dom.gameBoard.setAttribute('aria-label', tr('game.boardLabel'));
     updateSetupLead();
     setReadyWaiting(document.getElementById('btn-ready').disabled);
     renderMySecretDisplay();
@@ -94,7 +96,7 @@ window.NumixApp = { onLocaleChange: refreshDynamicUi };
 
 function send(payload) {
     if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
-        showToast(t('toast.noConnection'), 'error');
+        showToast(tr('toast.noConnection'), 'error');
         return false;
     }
     state.ws.send(JSON.stringify(payload));
@@ -116,13 +118,13 @@ function connectWebSocket() {
             try {
                 handleServerMessage(JSON.parse(event.data));
             } catch {
-                showToast(t('toast.invalidMessage'), 'error');
+                showToast(tr('toast.invalidMessage'), 'error');
             }
         });
 
         socket.addEventListener('close', () => {
             setConnectionStatus('offline', 'connection.offline');
-            showToast(t('toast.disconnected'), 'error');
+            showToast(tr('toast.disconnected'), 'error');
         });
 
         socket.addEventListener('error', () => {
@@ -168,20 +170,20 @@ function handleServerMessage(data) {
             state.gameSettings = data.settings;
             showScreen('screen-setup');
             configureDigitInputs(data.settings.digits);
-            document.getElementById('secret-status').textContent = t('setup.pickAndConfirm');
+            document.getElementById('secret-status').textContent = tr('setup.pickAndConfirm');
             document.getElementById('btn-submit-secret').disabled = false;
             startSetupTimer(data.setupSeconds ?? data.settings?.turnTime ?? 30);
             break;
 
         case 'secretConfirmed':
-            document.getElementById('secret-status').textContent = t('setup.confirmed');
+            document.getElementById('secret-status').textContent = tr('setup.confirmed');
             document.getElementById('btn-submit-secret').disabled = true;
             clearSetupTimer();
             break;
 
         case 'turnStart':
             showScreen('screen-game');
-            dom.gameBoard.innerHTML = `<p class="game-board-empty">${escapeHtml(t('game.boardEmpty'))}</p>`;
+            dom.gameBoard.innerHTML = `<p class="game-board-empty">${escapeHtml(tr('game.boardEmpty'))}</p>`;
             state.mySecretVisible = false;
             renderMySecretDisplay();
             updateTurnUI(data.isMyTurn);
@@ -203,7 +205,7 @@ function handleServerMessage(data) {
         case 'gameOver':
             showScreen('screen-end');
             document.getElementById('end-message').textContent =
-                (data.won ?? data.winner === 'Tu') ? t('end.won') : t('end.lost');
+                (data.won ?? data.winner === 'Tu') ? tr('end.won') : tr('end.lost');
             document.getElementById('end-secret').textContent = data.opponentSecret;
             break;
 
@@ -238,7 +240,7 @@ function returnToRoom() {
 function setReadyWaiting(waiting) {
     const btn = document.getElementById('btn-ready');
     btn.disabled = waiting;
-    btn.textContent = waiting ? t('room.readyWaiting') : t('room.ready');
+    btn.textContent = waiting ? tr('room.readyWaiting') : tr('room.ready');
 }
 
 function enterRoom(roomId, password) {
@@ -256,7 +258,7 @@ function enterRoom(roomId, password) {
         passRow?.classList.add('hidden');
     }
     document.getElementById('btn-ready').classList.add('hidden');
-    dom.playersList.innerHTML = `<p class="hint">${escapeHtml(t('room.waitingPlayers'))}</p>`;
+    dom.playersList.innerHTML = `<p class="hint">${escapeHtml(tr('room.waitingPlayers'))}</p>`;
     showScreen('screen-room');
 }
 
@@ -268,7 +270,7 @@ function renderLobby(rooms) {
     dom.roomList.innerHTML = '';
 
     if (!rooms?.length) {
-        dom.roomList.innerHTML = `<p class="room-list-empty">${escapeHtml(t('lobby.empty'))}</p>`;
+        dom.roomList.innerHTML = `<p class="room-list-empty">${escapeHtml(tr('lobby.empty'))}</p>`;
         return;
     }
 
@@ -278,7 +280,7 @@ function renderLobby(rooms) {
         const playerCount = getPlayerCount(room);
         const canJoin = playerCount < 2;
         const digits = room.settings?.digits;
-        const meta = t('lobby.players', { count: playerCount }) + (digits ? ` ${t('lobby.digitsShort', { digits })}` : '');
+        const meta = tr('lobby.players', { count: playerCount }) + (digits ? ` ${tr('lobby.digitsShort', { digits })}` : '');
 
         const item = document.createElement('article');
         item.className = 'room-item';
@@ -289,8 +291,8 @@ function renderLobby(rooms) {
             </div>
             <div class="room-item-actions">
                 ${canJoin
-            ? `<button type="button" class="btn btn--primary btn--sm btn-join-room" data-room-id="${escapeHtml(room.id)}">${escapeHtml(t('lobby.join'))}</button>`
-            : `<span class="room-item-full">${escapeHtml(t('lobby.full'))}</span>`}
+            ? `<button type="button" class="btn btn--primary btn--sm btn-join-room" data-room-id="${escapeHtml(room.id)}">${escapeHtml(tr('lobby.join'))}</button>`
+            : `<span class="room-item-full">${escapeHtml(tr('lobby.full'))}</span>`}
             </div>
         `;
         fragment.appendChild(item);
@@ -301,11 +303,11 @@ function renderLobby(rooms) {
 
 function renderPlayers(players) {
     if (!players?.length) {
-        dom.playersList.innerHTML = `<p class="hint">${escapeHtml(t('room.waitingPlayers'))}</p>`;
+        dom.playersList.innerHTML = `<p class="hint">${escapeHtml(tr('room.waitingPlayers'))}</p>`;
         return;
     }
     dom.playersList.innerHTML = `
-        <h3>${escapeHtml(t('room.playersHeading', { count: players.length }))}</h3>
+        <h3>${escapeHtml(tr('room.playersHeading', { count: players.length }))}</h3>
         ${players.map((name) => `<div class="player-chip">${escapeHtml(name)}</div>`).join('')}
     `;
 }
@@ -331,7 +333,7 @@ function renderMySecretDisplay() {
     toggle.setAttribute('aria-pressed', String(state.mySecretVisible));
     toggle.setAttribute(
         'aria-label',
-        state.mySecretVisible ? t('game.hideSecret') : t('game.showSecret'),
+        state.mySecretVisible ? tr('game.hideSecret') : tr('game.showSecret'),
     );
 
     showIcon.classList.toggle('hidden', state.mySecretVisible);
@@ -404,12 +406,12 @@ function updateTurnUI(isMyTurn) {
     const guessArea = document.getElementById('form-guess');
 
     if (isMyTurn) {
-        indicator.textContent = t('game.turnYours');
+        indicator.textContent = tr('game.turnYours');
         indicator.classList.add('turn-indicator--mine');
         indicator.classList.remove('turn-indicator--waiting');
         guessArea.classList.remove('hidden');
     } else {
-        indicator.textContent = t('game.turnOpponent');
+        indicator.textContent = tr('game.turnOpponent');
         indicator.classList.add('turn-indicator--waiting');
         indicator.classList.remove('turn-indicator--mine');
         guessArea.classList.add('hidden');
@@ -431,7 +433,7 @@ function openJoinDialog(roomId) {
 
 function joinRoom(roomId, password) {
     if (!roomId || !password) {
-        showToast(t('toast.joinNeedBoth'), 'error');
+        showToast(tr('toast.joinNeedBoth'), 'error');
         return;
     }
     send({ type: 'joinRoom', roomId: roomId.trim().toUpperCase(), password: password.trim() });
@@ -463,7 +465,7 @@ document.getElementById('form-name').addEventListener('submit', async (event) =>
     event.preventDefault();
     const name = document.getElementById('input-name').value.trim();
     if (!name) {
-        showToast(t('toast.enterName'), 'error');
+        showToast(tr('toast.enterName'), 'error');
         return;
     }
     state.playerName = name;
@@ -473,7 +475,7 @@ document.getElementById('form-name').addEventListener('submit', async (event) =>
         await connectWebSocket();
         send({ type: 'setName', name });
     } catch {
-        showToast(t('toast.connectFailed'), 'error');
+        showToast(tr('toast.connectFailed'), 'error');
         btn.disabled = false;
     }
 });
@@ -513,7 +515,7 @@ document.getElementById('form-secret').addEventListener('submit', (event) => {
     const secret = document.getElementById('input-secret').value;
     const digits = state.gameSettings?.digits ?? Number.parseInt(document.getElementById('input-secret').maxLength, 10);
     if (!isValidSecret(secret, digits)) {
-        showToast(t('toast.digitsRequired', { digits }), 'error');
+        showToast(tr('toast.digitsRequired', { digits }), 'error');
         return;
     }
     state.mySecret = secret;
@@ -530,7 +532,7 @@ document.getElementById('form-guess').addEventListener('submit', (event) => {
     const guess = document.getElementById('input-guess').value;
     const digits = state.gameSettings?.digits ?? Number.parseInt(document.getElementById('input-guess').maxLength, 10);
     if (!isValidSecret(guess, digits)) {
-        showToast(t('toast.digitsRequired', { digits }), 'error');
+        showToast(tr('toast.digitsRequired', { digits }), 'error');
         return;
     }
     send({ type: 'makeGuess', guess });
