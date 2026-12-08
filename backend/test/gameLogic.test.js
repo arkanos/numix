@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const {
     validateSettings,
     normalizeRoomId,
+    normalizePlayerName,
+    MAX_PLAYER_NAME_LENGTH,
     formatAttemptsLeft,
     isValidDigitString,
     scoreGuess,
@@ -30,6 +32,12 @@ test('validateSettings clamps digits and turn time', () => {
 test('normalizeRoomId uppercases and trims', () => {
     assert.equal(normalizeRoomId('  abcd12  '), 'ABCD12');
     assert.equal(normalizeRoomId(null), '');
+});
+
+test('normalizePlayerName trims and limits length', () => {
+    const longName = 'a'.repeat(MAX_PLAYER_NAME_LENGTH + 5);
+    assert.equal(normalizePlayerName(`  ${longName}  `).length, MAX_PLAYER_NAME_LENGTH);
+    assert.equal(normalizePlayerName('  Pat  '), 'Pat');
 });
 
 test('formatAttemptsLeft supports unlimited attempts', () => {

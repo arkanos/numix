@@ -162,6 +162,37 @@ test('turnUpdate includes lastGuess only for the player who guessed', async (t) 
     p2.close();
 });
 
+test('creator leaving promotes joiner to room admin with password', async (t) => {
+    const { wss, close } = createNumixServer({ port: 0 });
+    t.after(async () => {
+        await close();
+    });
+
+    const url = `ws://127.0.0.1:${wss.address().port}`;
+    const p1 = await connectNamedClient(url, 'Host');
+    const p2 = await connectNamedClient(url, 'Guest');
+
+    p1.send({ type: 'createRoom', settings: { digits: 4, maxAttempts: 10, turnTime: 30 } });
+    const created = await p1.waitForType('roomCreated');
+    p2.send({ type: 'joinRoom', roomId: created.roomId, password: created.password });
+    await p2.waitForType('roomJoined');
+    await p1.waitForType('roomUpdate');
+
+    p1.send({ type: 'leaveRoom' });
+    await p1.waitForType('leftRoom');
+
+    let update = await p2.waitForType('roomUpdate');
+  while (update.players.length !== 1) {
+        update = await p2.waitForType('roomUpdate');
+    }
+    assert.equal(update.isRoomAdmin, true);
+    assert.equal(update.password, created.password);
+    assert.deepEqual(update.players, ['Guest']);
+
+    p1.close();
+    p2.close();
+});
+
 test('ends game when attempts are exhausted', async (t) => {
     const { wss, close } = createNumixServer({ port: 0 });
     t.after(async () => {

@@ -3,6 +3,7 @@
 const WS_URL = 'wss://numix-backend-gt7g.onrender.com';
 const TOAST_DURATION_MS = 4500;
 const END_REMATCH_COUNTDOWN_SEC = 10;
+const MAX_PLAYER_NAME_LENGTH = 20;
 
 function tr(...args) {
     return window.NumixI18n.t(...args);
@@ -26,6 +27,7 @@ const state = {
     rematchRequested: false,
     /** Per-position unlocked digits in hard mode; null until first guess. */
     hardUnlocked: null,
+    isRoomAdmin: false,
 };
 
 const dom = {
@@ -237,18 +239,28 @@ function handleServerMessage(data) {
             break;
 
         case 'roomCreated':
+            state.isRoomAdmin = true;
             state.roomPassword = data.password;
-            enterRoom(data.roomId, data.password);
+            enterRoom(data.roomId);
             break;
 
         case 'roomJoined':
-            enterRoom(data.roomId, null);
+            state.isRoomAdmin = data.isRoomAdmin === true;
+            if (!state.isRoomAdmin) state.roomPassword = null;
+            enterRoom(data.roomId);
             break;
 
         case 'roomUpdate':
+            applyRoomAdminFromServer(data);
             state.lastPlayers = data.players ?? [];
             renderPlayers(state.lastPlayers);
             document.getElementById('btn-ready').classList.toggle('hidden', state.lastPlayers.length !== 2);
+            break;
+
+        case 'leftRoom':
+            resetLocalRoomState();
+            showScreen('screen-lobby');
+            send({ type: 'getRooms' });
             break;
 
         case 'readyAck':
@@ -326,6 +338,7 @@ function returnToRoom() {
     state.secretLocked = false;
     state.hardUnlocked = null;
     setReadyWaiting(false);
+    updateRoomPasswordDisplay();
     document.getElementById('input-guess').value = '';
     document.getElementById('input-secret').value = '';
     if (state.lastPlayers.length) {
@@ -341,20 +354,48 @@ function setReadyWaiting(waiting) {
     btn.textContent = waiting ? tr('room.readyWaiting') : tr('room.ready');
 }
 
-function enterRoom(roomId, password) {
-    state.currentRoomId = roomId;
-    setReadyWaiting(false);
-    document.getElementById('room-id-display').textContent = roomId;
+function applyRoomAdminFromServer(data) {
+    if (data.isRoomAdmin === true) {
+        const wasAdmin = state.isRoomAdmin;
+        state.isRoomAdmin = true;
+        if (data.password) state.roomPassword = data.password;
+        updateRoomPasswordDisplay();
+        if (data.password && !wasAdmin) {
+            showToast(tr('toast.roomAdmin'), 'info');
+        }
+    } else if (data.isRoomAdmin === false) {
+        state.isRoomAdmin = false;
+        state.roomPassword = null;
+        updateRoomPasswordDisplay();
+    }
+}
+
+function updateRoomPasswordDisplay() {
     const passRow = document.getElementById('room-pass-display').closest('.room-meta-row');
     const passEl = document.getElementById('room-pass-display');
-    const displayPassword = password ?? state.roomPassword;
-    if (displayPassword) {
-        passEl.textContent = displayPassword;
+    if (state.isRoomAdmin && state.roomPassword) {
+        passEl.textContent = state.roomPassword;
         passRow?.classList.remove('hidden');
     } else {
         passEl.textContent = '—';
         passRow?.classList.add('hidden');
     }
+}
+
+function resetLocalRoomState() {
+    state.currentRoomId = null;
+    state.roomPassword = null;
+    state.isRoomAdmin = false;
+    state.hardUnlocked = null;
+    state.gameSettings = null;
+    setReadyWaiting(false);
+}
+
+function enterRoom(roomId) {
+    state.currentRoomId = roomId;
+    setReadyWaiting(false);
+    document.getElementById('room-id-display').textContent = roomId;
+    updateRoomPasswordDisplay();
     document.getElementById('btn-ready').classList.add('hidden');
     dom.playersList.innerHTML = `<p class="hint">${escapeHtml(tr('room.waitingPlayers'))}</p>`;
     showScreen('screen-room');
@@ -604,7 +645,7 @@ dom.roomList.addEventListener('click', (event) => {
 
 document.getElementById('form-name').addEventListener('submit', async (event) => {
     event.preventDefault();
-    const name = document.getElementById('input-name').value.trim();
+    const name = document.getElementById('input-name').value.trim().slice(0, MAX_PLAYER_NAME_LENGTH);
     if (!name) {
         showToast(tr('toast.enterName'), 'error');
         return;
@@ -655,6 +696,11 @@ document.getElementById('form-join-dialog').addEventListener('submit', (event) =
 document.getElementById('join-dialog-cancel').addEventListener('click', () => {
     dom.joinDialog.close();
     state.pendingJoinRoomId = null;
+});
+
+document.getElementById('btn-leave-room').addEventListener('click', () => {
+    if (!state.currentRoomId) return;
+    send({ type: 'leaveRoom' });
 });
 
 document.getElementById('btn-ready').addEventListener('click', () => {

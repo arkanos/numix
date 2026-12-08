@@ -36,7 +36,7 @@
                 <form id="form-name" class="form-stack" novalidate>
                     <label class="field">
                         <span class="field-label" data-i18n="name.label">Tu nombre</span>
-                        <input type="text" id="input-name" name="name" data-i18n-placeholder="name.placeholder" placeholder="Ej. Ruben" maxlength="12" autocomplete="nickname" required>
+                        <input type="text" id="input-name" name="name" data-i18n-placeholder="name.placeholder" placeholder="Ej. Ruben" maxlength="20" autocomplete="nickname" required>
                     </label>
                     <button type="submit" class="btn btn--primary btn--block" id="btn-set-name" data-i18n="name.submit">Entrar</button>
                 </form>
@@ -105,6 +105,7 @@
                 </dl>
                 <p class="hint" data-i18n="room.hint">Comparte el ID y la contraseña con tu oponente.</p>
                 <div id="players-list" class="players-list" aria-live="polite"></div>
+                <button type="button" id="btn-leave-room" class="btn btn--ghost btn--block" data-i18n="room.leave">Salir de la sala</button>
                 <button type="button" id="btn-ready" class="btn btn--primary btn--block hidden" data-i18n="room.ready">¡Listo!</button>
             </section>
 

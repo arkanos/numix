@@ -1,4 +1,9 @@
 const MAX_PLAYERS_PER_ROOM = 2;
+const MAX_PLAYER_NAME_LENGTH = 20;
+
+function normalizePlayerName(name) {
+    return String(name ?? '').trim().slice(0, MAX_PLAYER_NAME_LENGTH);
+}
 const DIFFICULTIES = ['easy', 'medium', 'hard'];
 
 function normalizeRoomId(roomId) {
@@ -102,6 +107,8 @@ function hasAttemptsRemaining(settings, usedAttempts) {
 
 module.exports = {
     MAX_PLAYERS_PER_ROOM,
+    MAX_PLAYER_NAME_LENGTH,
+    normalizePlayerName,
     DIFFICULTIES,
     normalizeRoomId,
     normalizeDifficulty,

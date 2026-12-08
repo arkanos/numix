@@ -1,6 +1,7 @@
 const WebSocket = require('ws');
 const {
     MAX_PLAYERS_PER_ROOM,
+    normalizePlayerName,
     normalizeRoomId,
     validateSettings,
     formatAttemptsLeft,
@@ -76,16 +77,27 @@ function createNumixServer(options = {}) {
         send(ws, { type: 'lobbyUpdate', rooms: getPublicRooms() });
     }
 
-    function broadcastRoom(room) {
+    function isRoomAdmin(room, ws) {
+        return room.players.length > 0 && room.players[0] === ws;
+    }
+
+    function sendRoomUpdateToPlayer(player, room) {
         const payload = {
             type: 'roomUpdate',
             players: room.players.map((p) => p.playerData.name),
             state: room.state,
             readyCount: room.ready.size,
+            isRoomAdmin: isRoomAdmin(room, player),
         };
-        const msg = JSON.stringify(payload);
-        room.players.forEach((p) => {
-            if (p.readyState === WebSocket.OPEN) p.send(msg);
+        if (payload.isRoomAdmin) {
+            payload.password = room.password;
+        }
+        send(player, payload);
+    }
+
+    function broadcastRoom(room) {
+        room.players.forEach((player) => {
+            sendRoomUpdateToPlayer(player, room);
         });
     }
 
@@ -94,7 +106,10 @@ function createNumixServer(options = {}) {
         if (!roomId) return;
 
         const room = rooms.get(roomId);
-        if (!room) return;
+        if (!room) {
+            ws.playerData.roomId = null;
+            return;
+        }
 
         room.players = room.players.filter((p) => p !== ws);
         room.ready.delete(ws);
@@ -102,9 +117,26 @@ function createNumixServer(options = {}) {
 
         if (room.players.length === 0) {
             rooms.delete(roomId);
-        } else if (room.state === 'waiting') {
-            broadcastRoom(room);
+            return;
         }
+
+        const needsReset = room.state !== 'waiting';
+        if (needsReset) {
+            resetRoomToWaiting(room);
+        }
+
+        room.players.forEach((player) => {
+            sendRoomUpdateToPlayer(player, room);
+            if (needsReset) {
+                send(player, { type: 'rematch', roomId: room.id });
+            }
+        });
+    }
+
+    function handleLeaveRoom(ws) {
+        removePlayerFromRoom(ws);
+        send(ws, { type: 'leftRoom' });
+        broadcastLobby();
     }
 
     function startGame(room) {
@@ -125,7 +157,7 @@ function createNumixServer(options = {}) {
     }
 
     function handleSetName(ws, data) {
-        const name = String(data.name ?? '').trim().slice(0, 12);
+        const name = normalizePlayerName(data.name);
         if (!name) {
             sendError(ws, 'INVALID_NAME');
             return;
@@ -180,7 +212,7 @@ function createNumixServer(options = {}) {
 
         room.players.push(ws);
         ws.playerData.roomId = roomId;
-        send(ws, { type: 'roomJoined', roomId, settings: room.settings });
+        send(ws, { type: 'roomJoined', roomId, settings: room.settings, isRoomAdmin: false });
         broadcastRoom(room);
         broadcastLobby();
     }
@@ -363,6 +395,9 @@ function createNumixServer(options = {}) {
                     break;
                 case 'playAgain':
                     handlePlayAgain(ws);
+                    break;
+                case 'leaveRoom':
+                    handleLeaveRoom(ws);
                     break;
                 default:
                     sendError(ws, 'UNKNOWN_MESSAGE');
