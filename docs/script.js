@@ -3,15 +3,20 @@
 const WS_URL = 'wss://numix-backend-gt7g.onrender.com';
 const TOAST_DURATION_MS = 4500;
 
+const t = (...args) => window.NumixI18n.t(...args);
+
 const state = {
     ws: null,
     playerName: '',
     currentRoomId: null,
+    roomPassword: null,
     gameSettings: null,
     setupTimerId: null,
+    setupSecondsRemaining: 30,
     pendingJoinRoomId: null,
     mySecret: '',
     mySecretVisible: false,
+    lastPlayers: [],
 };
 
 const dom = {
@@ -45,9 +50,17 @@ function showToast(message, type = 'info') {
     setTimeout(() => toast.remove(), TOAST_DURATION_MS);
 }
 
-function setConnectionStatus(mode, label) {
+function showError(data) {
+    const code = data?.code ?? 'UNKNOWN';
+    const params = data?.params ?? {};
+    const key = `error.${code}`;
+    const translated = t(key, params);
+    showToast(translated === key ? t('error.UNKNOWN') : translated, 'error');
+}
+
+function setConnectionStatus(mode, labelKey) {
     dom.connectionStatus.className = `connection-status connection-status--${mode}`;
-    dom.connectionStatus.textContent = label;
+    dom.connectionStatus.textContent = t(labelKey);
 }
 
 function showScreen(screenId) {
@@ -63,9 +76,25 @@ function formatAttemptsLeft(maxAttempts, used = 0) {
     return String(Math.max(0, maxAttempts - used));
 }
 
+function updateSetupLead() {
+    const lead = document.getElementById('setup-lead');
+    if (lead) lead.textContent = t('setup.lead', { seconds: state.setupSecondsRemaining });
+}
+
+function refreshDynamicUi() {
+    dom.gameBoard.setAttribute('aria-label', t('game.boardLabel'));
+    updateSetupLead();
+    setReadyWaiting(document.getElementById('btn-ready').disabled);
+    renderMySecretDisplay();
+    updateTurnFromDom();
+    if (state.lastPlayers.length) renderPlayers(state.lastPlayers);
+}
+
+window.NumixApp = { onLocaleChange: refreshDynamicUi };
+
 function send(payload) {
     if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
-        showToast('Sin conexión con el servidor.', 'error');
+        showToast(t('toast.noConnection'), 'error');
         return false;
     }
     state.ws.send(JSON.stringify(payload));
@@ -74,12 +103,12 @@ function send(payload) {
 
 function connectWebSocket() {
     return new Promise((resolve, reject) => {
-        setConnectionStatus('connecting', 'Conectando…');
+        setConnectionStatus('connecting', 'connection.connecting');
         const socket = new WebSocket(WS_URL);
         state.ws = socket;
 
         socket.addEventListener('open', () => {
-            setConnectionStatus('online', 'Conectado');
+            setConnectionStatus('online', 'connection.online');
             resolve();
         });
 
@@ -87,17 +116,17 @@ function connectWebSocket() {
             try {
                 handleServerMessage(JSON.parse(event.data));
             } catch {
-                showToast('Mensaje del servidor no válido.', 'error');
+                showToast(t('toast.invalidMessage'), 'error');
             }
         });
 
         socket.addEventListener('close', () => {
-            setConnectionStatus('offline', 'Desconectado — recarga la página');
-            showToast('Desconectado del servidor.', 'error');
+            setConnectionStatus('offline', 'connection.offline');
+            showToast(t('toast.disconnected'), 'error');
         });
 
         socket.addEventListener('error', () => {
-            setConnectionStatus('offline', 'Error de conexión');
+            setConnectionStatus('offline', 'connection.error');
             reject(new Error('WebSocket error'));
         });
     });
@@ -117,6 +146,7 @@ function handleServerMessage(data) {
             break;
 
         case 'roomCreated':
+            state.roomPassword = data.password;
             enterRoom(data.roomId, data.password);
             break;
 
@@ -125,8 +155,9 @@ function handleServerMessage(data) {
             break;
 
         case 'roomUpdate':
-            renderPlayers(data.players);
-            document.getElementById('btn-ready').classList.toggle('hidden', data.players.length !== 2);
+            state.lastPlayers = data.players ?? [];
+            renderPlayers(state.lastPlayers);
+            document.getElementById('btn-ready').classList.toggle('hidden', state.lastPlayers.length !== 2);
             break;
 
         case 'readyAck':
@@ -137,20 +168,20 @@ function handleServerMessage(data) {
             state.gameSettings = data.settings;
             showScreen('screen-setup');
             configureDigitInputs(data.settings.digits);
-            document.getElementById('secret-status').textContent = 'Elige tu número y confirma.';
+            document.getElementById('secret-status').textContent = t('setup.pickAndConfirm');
             document.getElementById('btn-submit-secret').disabled = false;
             startSetupTimer(data.setupSeconds ?? data.settings?.turnTime ?? 30);
             break;
 
         case 'secretConfirmed':
-            document.getElementById('secret-status').textContent = 'Confirmado. Esperando oponente…';
+            document.getElementById('secret-status').textContent = t('setup.confirmed');
             document.getElementById('btn-submit-secret').disabled = true;
             clearSetupTimer();
             break;
 
         case 'turnStart':
             showScreen('screen-game');
-            dom.gameBoard.innerHTML = '<p class="game-board-empty">Aún no has intentado.</p>';
+            dom.gameBoard.innerHTML = `<p class="game-board-empty">${escapeHtml(t('game.boardEmpty'))}</p>`;
             state.mySecretVisible = false;
             renderMySecretDisplay();
             updateTurnUI(data.isMyTurn);
@@ -172,12 +203,16 @@ function handleServerMessage(data) {
         case 'gameOver':
             showScreen('screen-end');
             document.getElementById('end-message').textContent =
-                data.winner === 'Tu' ? '¡Ganaste!' : 'Ganó el oponente';
+                (data.won ?? data.winner === 'Tu') ? t('end.won') : t('end.lost');
             document.getElementById('end-secret').textContent = data.opponentSecret;
             break;
 
+        case 'rematch':
+            returnToRoom();
+            break;
+
         case 'error':
-            showToast(data.message ?? 'Error desconocido', 'error');
+            showError(data);
             break;
 
         default:
@@ -185,10 +220,25 @@ function handleServerMessage(data) {
     }
 }
 
+function returnToRoom() {
+    clearSetupTimer();
+    state.mySecret = '';
+    state.mySecretVisible = false;
+    setReadyWaiting(false);
+    document.getElementById('btn-submit-secret').disabled = false;
+    document.getElementById('input-guess').value = '';
+    document.getElementById('input-secret').value = '';
+    if (state.lastPlayers.length) {
+        renderPlayers(state.lastPlayers);
+        document.getElementById('btn-ready').classList.toggle('hidden', state.lastPlayers.length !== 2);
+    }
+    showScreen('screen-room');
+}
+
 function setReadyWaiting(waiting) {
     const btn = document.getElementById('btn-ready');
     btn.disabled = waiting;
-    btn.textContent = waiting ? 'Esperando oponente…' : '¡Listo!';
+    btn.textContent = waiting ? t('room.readyWaiting') : t('room.ready');
 }
 
 function enterRoom(roomId, password) {
@@ -197,15 +247,16 @@ function enterRoom(roomId, password) {
     document.getElementById('room-id-display').textContent = roomId;
     const passRow = document.getElementById('room-pass-display').closest('.room-meta-row');
     const passEl = document.getElementById('room-pass-display');
-    if (password) {
-        passEl.textContent = password;
+    const displayPassword = password ?? state.roomPassword;
+    if (displayPassword) {
+        passEl.textContent = displayPassword;
         passRow?.classList.remove('hidden');
     } else {
         passEl.textContent = '—';
         passRow?.classList.add('hidden');
     }
     document.getElementById('btn-ready').classList.add('hidden');
-    dom.playersList.innerHTML = '<p class="hint">Esperando jugadores…</p>';
+    dom.playersList.innerHTML = `<p class="hint">${escapeHtml(t('room.waitingPlayers'))}</p>`;
     showScreen('screen-room');
 }
 
@@ -217,8 +268,7 @@ function renderLobby(rooms) {
     dom.roomList.innerHTML = '';
 
     if (!rooms?.length) {
-        dom.roomList.innerHTML =
-            '<p class="room-list-empty">No hay salas abiertas. Crea una o espera un momento.</p>';
+        dom.roomList.innerHTML = `<p class="room-list-empty">${escapeHtml(t('lobby.empty'))}</p>`;
         return;
     }
 
@@ -228,18 +278,19 @@ function renderLobby(rooms) {
         const playerCount = getPlayerCount(room);
         const canJoin = playerCount < 2;
         const digits = room.settings?.digits;
+        const meta = t('lobby.players', { count: playerCount }) + (digits ? ` ${t('lobby.digitsShort', { digits })}` : '');
 
         const item = document.createElement('article');
         item.className = 'room-item';
         item.innerHTML = `
             <div class="room-item-info">
                 <span class="room-item-id" title="${escapeHtml(room.id)}">${escapeHtml(room.id)}</span>
-                <span class="room-item-meta">${playerCount}/2 jugadores${digits ? ` · ${digits} dígitos` : ''}</span>
+                <span class="room-item-meta">${escapeHtml(meta)}</span>
             </div>
             <div class="room-item-actions">
                 ${canJoin
-            ? `<button type="button" class="btn btn--primary btn--sm btn-join-room" data-room-id="${escapeHtml(room.id)}">Unirse</button>`
-            : '<span class="room-item-full">Llena</span>'}
+            ? `<button type="button" class="btn btn--primary btn--sm btn-join-room" data-room-id="${escapeHtml(room.id)}">${escapeHtml(t('lobby.join'))}</button>`
+            : `<span class="room-item-full">${escapeHtml(t('lobby.full'))}</span>`}
             </div>
         `;
         fragment.appendChild(item);
@@ -250,11 +301,11 @@ function renderLobby(rooms) {
 
 function renderPlayers(players) {
     if (!players?.length) {
-        dom.playersList.innerHTML = '<p class="hint">Esperando jugadores…</p>';
+        dom.playersList.innerHTML = `<p class="hint">${escapeHtml(t('room.waitingPlayers'))}</p>`;
         return;
     }
     dom.playersList.innerHTML = `
-        <h3>Jugadores (${players.length}/2)</h3>
+        <h3>${escapeHtml(t('room.playersHeading', { count: players.length }))}</h3>
         ${players.map((name) => `<div class="player-chip">${escapeHtml(name)}</div>`).join('')}
     `;
 }
@@ -280,7 +331,7 @@ function renderMySecretDisplay() {
     toggle.setAttribute('aria-pressed', String(state.mySecretVisible));
     toggle.setAttribute(
         'aria-label',
-        state.mySecretVisible ? 'Ocultar tu número' : 'Mostrar tu número',
+        state.mySecretVisible ? t('game.hideSecret') : t('game.showSecret'),
     );
 
     showIcon.classList.toggle('hidden', state.mySecretVisible);
@@ -337,14 +388,14 @@ function clearSetupTimer() {
 
 function startSetupTimer(seconds) {
     clearSetupTimer();
-    let remaining = seconds;
-    const el = document.getElementById('setup-timer');
-    el.textContent = String(remaining);
+    state.setupSecondsRemaining = seconds;
+    updateSetupLead();
 
     state.setupTimerId = setInterval(() => {
-        remaining -= 1;
-        el.textContent = String(Math.max(0, remaining));
-        if (remaining <= 0) clearSetupTimer();
+        state.setupSecondsRemaining -= 1;
+        if (state.setupSecondsRemaining < 0) state.setupSecondsRemaining = 0;
+        updateSetupLead();
+        if (state.setupSecondsRemaining <= 0) clearSetupTimer();
     }, 1000);
 }
 
@@ -353,16 +404,21 @@ function updateTurnUI(isMyTurn) {
     const guessArea = document.getElementById('form-guess');
 
     if (isMyTurn) {
-        indicator.textContent = '¡Tu turno!';
+        indicator.textContent = t('game.turnYours');
         indicator.classList.add('turn-indicator--mine');
         indicator.classList.remove('turn-indicator--waiting');
         guessArea.classList.remove('hidden');
     } else {
-        indicator.textContent = 'Turno del oponente';
+        indicator.textContent = t('game.turnOpponent');
         indicator.classList.add('turn-indicator--waiting');
         indicator.classList.remove('turn-indicator--mine');
         guessArea.classList.add('hidden');
     }
+}
+
+function updateTurnFromDom() {
+    const guessArea = document.getElementById('form-guess');
+    updateTurnUI(!guessArea.classList.contains('hidden'));
 }
 
 function openJoinDialog(roomId) {
@@ -375,7 +431,7 @@ function openJoinDialog(roomId) {
 
 function joinRoom(roomId, password) {
     if (!roomId || !password) {
-        showToast('Introduce ID y contraseña.', 'error');
+        showToast(t('toast.joinNeedBoth'), 'error');
         return;
     }
     send({ type: 'joinRoom', roomId: roomId.trim().toUpperCase(), password: password.trim() });
@@ -407,7 +463,7 @@ document.getElementById('form-name').addEventListener('submit', async (event) =>
     event.preventDefault();
     const name = document.getElementById('input-name').value.trim();
     if (!name) {
-        showToast('Escribe un nombre.', 'error');
+        showToast(t('toast.enterName'), 'error');
         return;
     }
     state.playerName = name;
@@ -417,7 +473,7 @@ document.getElementById('form-name').addEventListener('submit', async (event) =>
         await connectWebSocket();
         send({ type: 'setName', name });
     } catch {
-        showToast('No se pudo conectar al servidor.', 'error');
+        showToast(t('toast.connectFailed'), 'error');
         btn.disabled = false;
     }
 });
@@ -457,7 +513,7 @@ document.getElementById('form-secret').addEventListener('submit', (event) => {
     const secret = document.getElementById('input-secret').value;
     const digits = state.gameSettings?.digits ?? Number.parseInt(document.getElementById('input-secret').maxLength, 10);
     if (!isValidSecret(secret, digits)) {
-        showToast(`Introduce ${digits} dígitos.`, 'error');
+        showToast(t('toast.digitsRequired', { digits }), 'error');
         return;
     }
     state.mySecret = secret;
@@ -474,7 +530,7 @@ document.getElementById('form-guess').addEventListener('submit', (event) => {
     const guess = document.getElementById('input-guess').value;
     const digits = state.gameSettings?.digits ?? Number.parseInt(document.getElementById('input-guess').maxLength, 10);
     if (!isValidSecret(guess, digits)) {
-        showToast(`Introduce ${digits} dígitos.`, 'error');
+        showToast(t('toast.digitsRequired', { digits }), 'error');
         return;
     }
     send({ type: 'makeGuess', guess });
@@ -482,5 +538,7 @@ document.getElementById('form-guess').addEventListener('submit', (event) => {
 });
 
 document.getElementById('btn-restart').addEventListener('click', () => {
-    location.reload();
+    send({ type: 'playAgain' });
 });
+
+refreshDynamicUi();

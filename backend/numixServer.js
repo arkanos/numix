@@ -39,6 +39,19 @@ function createNumixServer(options = {}) {
         }
     }
 
+    function sendError(ws, code, params = {}) {
+        send(ws, { type: 'error', code, params });
+    }
+
+    function resetRoomToWaiting(room) {
+        room.state = 'waiting';
+        room.ready = new Set();
+        room.secrets = {};
+        room.guesses = { p1: [], p2: [] };
+        room.attempts = { p1: 0, p2: 0 };
+        room.currentTurn = null;
+    }
+
     function getPublicRooms() {
         return Array.from(rooms.values())
             .filter((room) => room.state === 'waiting')
@@ -113,7 +126,7 @@ function createNumixServer(options = {}) {
     function handleSetName(ws, data) {
         const name = String(data.name ?? '').trim().slice(0, 12);
         if (!name) {
-            send(ws, { type: 'error', message: 'Nombre no válido.' });
+            sendError(ws, 'INVALID_NAME');
             return;
         }
         ws.playerData.name = name;
@@ -123,7 +136,7 @@ function createNumixServer(options = {}) {
 
     function handleCreateRoom(ws, data) {
         if (ws.playerData.roomId) {
-            send(ws, { type: 'error', message: 'Ya estás en una sala.' });
+            sendError(ws, 'ALREADY_IN_ROOM');
             return;
         }
 
@@ -151,7 +164,7 @@ function createNumixServer(options = {}) {
 
     function handleJoinRoom(ws, data) {
         if (ws.playerData.roomId) {
-            send(ws, { type: 'error', message: 'Ya estás en una sala.' });
+            sendError(ws, 'ALREADY_IN_ROOM');
             return;
         }
 
@@ -160,7 +173,7 @@ function createNumixServer(options = {}) {
         const password = String(data.password ?? '').trim();
 
         if (!room || room.state !== 'waiting' || room.password !== password || room.players.length >= MAX_PLAYERS_PER_ROOM) {
-            send(ws, { type: 'error', message: 'Sala llena, contraseña incorrecta o no existe.' });
+            sendError(ws, 'JOIN_FAILED');
             return;
         }
 
@@ -200,12 +213,12 @@ function createNumixServer(options = {}) {
         const digits = room.settings.digits;
 
         if (room.secrets[playerIndex] !== undefined) {
-            send(ws, { type: 'error', message: 'Ya enviaste tu número.' });
+            sendError(ws, 'SECRET_ALREADY_SUBMITTED');
             return;
         }
 
         if (!isValidDigitString(secret, digits)) {
-            send(ws, { type: 'error', message: `El secreto debe tener ${digits} dígitos.` });
+            sendError(ws, 'INVALID_SECRET', { digits });
             return;
         }
 
@@ -232,7 +245,7 @@ function createNumixServer(options = {}) {
             const opponentIndex = index === 0 ? 1 : 0;
             send(player, {
                 type: 'gameOver',
-                winner: index === winnerPlayerIndex ? 'Tu' : 'Oponente',
+                won: index === winnerPlayerIndex,
                 opponentSecret: room.secrets[opponentIndex],
             });
         });
@@ -244,7 +257,7 @@ function createNumixServer(options = {}) {
 
         const playerIndex = room.players.indexOf(ws);
         if (playerIndex !== room.currentTurn) {
-            send(ws, { type: 'error', message: 'No es tu turno.' });
+            sendError(ws, 'NOT_YOUR_TURN');
             return;
         }
 
@@ -253,7 +266,7 @@ function createNumixServer(options = {}) {
         const digits = room.settings.digits;
 
         if (!isValidDigitString(guess, digits)) {
-            send(ws, { type: 'error', message: `El intento debe tener ${digits} dígitos.` });
+            sendError(ws, 'INVALID_GUESS', { digits });
             return;
         }
 
@@ -289,13 +302,28 @@ function createNumixServer(options = {}) {
         });
     }
 
+    function handlePlayAgain(ws) {
+        const room = rooms.get(ws.playerData.roomId);
+        if (!room || room.state !== 'finished' || !room.players.includes(ws)) {
+            sendError(ws, 'INVALID_STATE');
+            return;
+        }
+
+        resetRoomToWaiting(room);
+        room.players.forEach((player) => {
+            send(player, { type: 'rematch', roomId: room.id });
+        });
+        broadcastRoom(room);
+        broadcastLobby();
+    }
+
     wss.on('connection', (ws) => {
         ws.playerData = { name: '', roomId: null };
 
         ws.on('message', (message) => {
             const data = parseMessage(message);
             if (!data?.type) {
-                send(ws, { type: 'error', message: 'Mensaje no válido.' });
+                sendError(ws, 'INVALID_MESSAGE');
                 return;
             }
 
@@ -321,8 +349,11 @@ function createNumixServer(options = {}) {
                 case 'makeGuess':
                     handleGuess(ws, data.guess);
                     break;
+                case 'playAgain':
+                    handlePlayAgain(ws);
+                    break;
                 default:
-                    send(ws, { type: 'error', message: 'Tipo de mensaje desconocido.' });
+                    sendError(ws, 'UNKNOWN_MESSAGE');
             }
         });
 

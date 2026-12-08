@@ -55,8 +55,8 @@ test('full two-player match flow', async (t) => {
 
     const currentWin = await current.waitForType('gameOver');
     const otherLoss = await other.waitForType('gameOver');
-    assert.equal(currentWin.winner, 'Tu');
-    assert.equal(otherLoss.winner, 'Oponente');
+    assert.equal(currentWin.won, true);
+    assert.equal(otherLoss.won, false);
 
     p1.close();
     p2.close();
@@ -105,8 +105,37 @@ test('rejects invalid join credentials', async (t) => {
     const late = await connectNamedClient(url, 'Late');
     late.send({ type: 'joinRoom', roomId: 'XXXXXX', password: 'wrong' });
     const err = await late.waitForType('error');
-    assert.equal(err.type, 'error');
+    assert.equal(err.code, 'JOIN_FAILED');
     late.close();
+});
+
+test('playAgain returns finished room to waiting', async (t) => {
+    const { wss, close } = createNumixServer({ port: 0 });
+    t.after(async () => {
+        await close();
+    });
+
+    const url = `ws://127.0.0.1:${wss.address().port}`;
+    const { p1, p2, p1Turn } = await startMatch(url, { digits: 4, maxAttempts: 10, turnTime: 30 });
+
+    const winner = p1Turn.isMyTurn ? p1 : p2;
+    const loser = p1Turn.isMyTurn ? p2 : p1;
+
+    winner.send({ type: 'makeGuess', guess: p1Turn.isMyTurn ? '5678' : '1234' });
+    await winner.waitForType('gameOver');
+    await loser.waitForType('gameOver');
+
+    winner.send({ type: 'playAgain' });
+    const rematchWinner = await winner.waitForType('rematch');
+    const rematchLoser = await loser.waitForType('rematch');
+    assert.equal(rematchWinner.type, 'rematch');
+    assert.equal(rematchLoser.type, 'rematch');
+
+    const roomUpdate = await winner.waitForType('roomUpdate');
+    assert.equal(roomUpdate.state, 'waiting');
+
+    p1.close();
+    p2.close();
 });
 
 test('turnUpdate includes lastGuess only for the player who guessed', async (t) => {
@@ -149,8 +178,8 @@ test('ends game when attempts are exhausted', async (t) => {
     const endStarter = await starter.waitForType('gameOver');
     const endDefender = await defender.waitForType('gameOver');
 
-    assert.equal(endStarter.winner, 'Oponente');
-    assert.equal(endDefender.winner, 'Tu');
+    assert.equal(endStarter.won, false);
+    assert.equal(endDefender.won, true);
 
     p1.close();
     p2.close();

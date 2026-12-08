@@ -4,113 +4,121 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#1a1a2e">
-    <meta name="description" content="Numix — adivina el número secreto de tu oponente">
+    <meta name="description" content="Numix">
     <title>Numix</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <div class="app">
         <header class="app-header">
             <p class="app-brand">Numix</p>
-            <p id="player-badge" class="player-badge hidden" aria-live="polite"></p>
+            <div class="app-header-actions">
+                <label class="lang-select-label">
+                    <span class="sr-only" data-i18n="lang.label">Language</span>
+                    <select id="lang-select" class="lang-select" aria-label="Language">
+                        <option value="es">ES</option>
+                        <option value="en">EN</option>
+                    </select>
+                </label>
+                <p id="player-badge" class="player-badge hidden" aria-live="polite"></p>
+            </div>
         </header>
 
-        <p id="connection-status" class="connection-status connection-status--idle" role="status" aria-live="polite">
+        <p id="connection-status" class="connection-status connection-status--idle" role="status" aria-live="polite" data-i18n="connection.idle">
             Sin conectar
         </p>
 
         <main class="app-main">
             <section id="screen-name" class="screen screen--active" aria-labelledby="title-name">
-                <h1 id="title-name" class="screen-title">Bienvenido</h1>
-                <p class="screen-lead">Elige un nombre para entrar al lobby.</p>
+                <h1 id="title-name" class="screen-title" data-i18n="name.title">Bienvenido</h1>
+                <p class="screen-lead" data-i18n="name.lead">Elige un nombre para entrar al lobby.</p>
                 <form id="form-name" class="form-stack" novalidate>
                     <label class="field">
-                        <span class="field-label">Tu nombre</span>
-                        <input type="text" id="input-name" name="name" placeholder="Ej. Ruben" maxlength="12" autocomplete="nickname" required>
+                        <span class="field-label" data-i18n="name.label">Tu nombre</span>
+                        <input type="text" id="input-name" name="name" data-i18n-placeholder="name.placeholder" placeholder="Ej. Ruben" maxlength="12" autocomplete="nickname" required>
                     </label>
-                    <button type="submit" class="btn btn--primary btn--block" id="btn-set-name">Entrar</button>
+                    <button type="submit" class="btn btn--primary btn--block" id="btn-set-name" data-i18n="name.submit">Entrar</button>
                 </form>
             </section>
 
             <section id="screen-lobby" class="screen" aria-labelledby="title-lobby" hidden>
-                <h2 id="title-lobby" class="screen-title">Lobby</h2>
+                <h2 id="title-lobby" class="screen-title" data-i18n="lobby.title">Lobby</h2>
 
-                <h3 class="section-heading">Salas disponibles</h3>
+                <h3 class="section-heading" data-i18n="lobby.rooms">Salas disponibles</h3>
                 <div id="room-list" class="room-list" aria-live="polite"></div>
 
                 <details class="panel" open>
-                    <summary class="panel-summary">Unirse con código</summary>
+                    <summary class="panel-summary" data-i18n="lobby.joinCode">Unirse con código</summary>
                     <form id="form-join-code" class="form-stack">
                         <label class="field">
-                            <span class="field-label">ID de sala</span>
+                            <span class="field-label" data-i18n="lobby.roomId">ID de sala</span>
                             <input type="text" id="input-join-id" placeholder="ABCDEF" maxlength="6" autocomplete="off" autocapitalize="characters">
                         </label>
                         <label class="field">
-                            <span class="field-label">Contraseña</span>
-                            <input type="password" id="input-join-pass" placeholder="Contraseña" autocomplete="off">
+                            <span class="field-label" data-i18n="lobby.password">Contraseña</span>
+                            <input type="password" id="input-join-pass" data-i18n-placeholder="lobby.password" placeholder="Contraseña" autocomplete="off">
                         </label>
-                        <button type="submit" class="btn btn--secondary btn--block">Unirse</button>
+                        <button type="submit" class="btn btn--secondary btn--block" data-i18n="lobby.join">Unirse</button>
                     </form>
                 </details>
 
                 <details class="panel">
-                    <summary class="panel-summary">Crear sala</summary>
+                    <summary class="panel-summary" data-i18n="lobby.create">Crear sala</summary>
                     <form id="form-create-room" class="form-stack">
                         <label class="field">
-                            <span class="field-label">Dígitos</span>
+                            <span class="field-label" data-i18n="lobby.digits">Dígitos</span>
                             <input type="number" id="set-digits" value="4" min="2" max="8" inputmode="numeric">
                         </label>
                         <label class="field">
-                            <span class="field-label">Intentos máx. (0 = ∞)</span>
+                            <span class="field-label" data-i18n="lobby.maxAttempts">Intentos máx. (0 = ∞)</span>
                             <input type="number" id="set-attempts" value="10" min="0" inputmode="numeric">
                         </label>
                         <label class="field">
-                            <span class="field-label">Tiempo por turno (s)</span>
+                            <span class="field-label" data-i18n="lobby.turnTime">Tiempo por turno (s)</span>
                             <input type="number" id="set-time" value="30" min="10" max="120" inputmode="numeric">
                         </label>
-                        <button type="submit" class="btn btn--primary btn--block" id="btn-create-room">Crear sala</button>
+                        <button type="submit" class="btn btn--primary btn--block" id="btn-create-room" data-i18n="lobby.createBtn">Crear sala</button>
                     </form>
                 </details>
             </section>
 
             <section id="screen-room" class="screen" aria-labelledby="title-room" hidden>
-                <h2 id="title-room" class="screen-title">Tu sala</h2>
+                <h2 id="title-room" class="screen-title" data-i18n="room.title">Tu sala</h2>
                 <dl class="room-meta">
                     <div class="room-meta-row">
-                        <dt>ID</dt>
+                        <dt data-i18n="room.id">ID</dt>
                         <dd><code id="room-id-display" class="code"></code></dd>
                     </div>
                     <div class="room-meta-row">
-                        <dt>Contraseña</dt>
+                        <dt data-i18n="room.password">Contraseña</dt>
                         <dd><code id="room-pass-display" class="code"></code></dd>
                     </div>
                 </dl>
-                <p class="hint">Comparte el ID y la contraseña con tu oponente.</p>
+                <p class="hint" data-i18n="room.hint">Comparte el ID y la contraseña con tu oponente.</p>
                 <div id="players-list" class="players-list" aria-live="polite"></div>
-                <button type="button" id="btn-ready" class="btn btn--primary btn--block hidden">¡Listo!</button>
+                <button type="button" id="btn-ready" class="btn btn--primary btn--block hidden" data-i18n="room.ready">¡Listo!</button>
             </section>
 
             <section id="screen-setup" class="screen" aria-labelledby="title-setup" hidden>
-                <h2 id="title-setup" class="screen-title">Número secreto</h2>
-                <p class="screen-lead">
-                    Tienes <span id="setup-timer" class="timer">30</span> s para elegir tu número.
-                </p>
+                <h2 id="title-setup" class="screen-title" data-i18n="setup.title">Número secreto</h2>
+                <p id="setup-lead" class="screen-lead"></p>
                 <form id="form-secret" class="form-stack">
                     <label class="field">
-                        <span class="field-label">Tu número</span>
+                        <span class="field-label" data-i18n="setup.label">Tu número</span>
                         <input type="text" id="input-secret" inputmode="numeric" pattern="[0-9]+" autocomplete="off" required>
                     </label>
-                    <button type="submit" class="btn btn--primary btn--block" id="btn-submit-secret">Confirmar</button>
+                    <button type="submit" class="btn btn--primary btn--block" id="btn-submit-secret" data-i18n="setup.submit">Confirmar</button>
                 </form>
-                <p id="secret-status" class="status-text">Esperando oponente…</p>
+                <p id="secret-status" class="status-text" data-i18n="setup.waiting">Esperando oponente…</p>
             </section>
 
             <section id="screen-game" class="screen" aria-labelledby="title-game" hidden>
-                <h2 id="turn-indicator" class="screen-title turn-indicator">Turno del oponente</h2>
+                <h2 id="turn-indicator" class="screen-title turn-indicator" data-i18n="game.turnOpponent">Turno del oponente</h2>
                 <div class="my-secret-panel">
                     <div class="my-secret-row">
-                        <span class="field-label">Tu número</span>
-                        <button type="button" id="btn-toggle-my-secret" class="icon-btn" aria-label="Mostrar tu número" aria-pressed="false" title="Mostrar / ocultar">
+                        <span class="field-label" data-i18n="game.yourNumber">Tu número</span>
+                        <button type="button" id="btn-toggle-my-secret" class="icon-btn" data-i18n="game.showSecret" data-i18n-attr="aria-label" aria-label="Mostrar tu número" aria-pressed="false" data-i18n-title="game.toggleTitle" title="Mostrar / ocultar">
                             <svg class="icon-eye icon-eye--show" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
                                 <circle cx="12" cy="12" r="3"/>
@@ -124,42 +132,43 @@
                     </div>
                     <p id="my-secret-display" class="my-secret-display" aria-live="polite"></p>
                 </div>
-                <p class="meta-line">Tus intentos restantes: <strong id="attempts-left">10</strong></p>
-                <div id="game-board" class="game-board" aria-label="Tus intentos"></div>
+                <p class="meta-line"><span data-i18n="game.attemptsLeft">Tus intentos restantes:</span> <strong id="attempts-left">10</strong></p>
+                <div id="game-board" class="game-board"></div>
                 <form id="form-guess" class="form-stack guess-form hidden">
                     <label class="field">
-                        <span class="field-label">Tu intento</span>
+                        <span class="field-label" data-i18n="game.guessLabel">Tu intento</span>
                         <input type="text" id="input-guess" inputmode="numeric" pattern="[0-9]+" autocomplete="off" required>
                     </label>
-                    <button type="submit" class="btn btn--primary btn--block" id="btn-guess">Adivinar</button>
+                    <button type="submit" class="btn btn--primary btn--block" id="btn-guess" data-i18n="game.guessSubmit">Adivinar</button>
                 </form>
             </section>
 
             <section id="screen-end" class="screen" aria-labelledby="title-end" hidden>
                 <h1 id="end-message" class="screen-title screen-title--lg"></h1>
-                <p class="meta-line">El número era: <strong id="end-secret" class="code"></strong></p>
-                <button type="button" class="btn btn--secondary btn--block" id="btn-restart">Volver al inicio</button>
+                <p class="meta-line"><span data-i18n="end.opponentNumber">El número era:</span> <strong id="end-secret" class="code"></strong></p>
+                <button type="button" class="btn btn--secondary btn--block" id="btn-restart" data-i18n="end.rematch">Volver a la sala</button>
             </section>
         </main>
     </div>
 
     <dialog id="join-dialog" class="dialog">
         <form id="form-join-dialog" method="dialog" class="dialog-body">
-            <h3 class="dialog-title">Unirse a sala</h3>
-            <p class="dialog-lead">Sala <code id="join-dialog-room-id" class="code"></code></p>
+            <h3 class="dialog-title" data-i18n="dialog.joinTitle">Unirse a sala</h3>
+            <p class="dialog-lead"><span data-i18n="dialog.joinRoom">Sala</span> <code id="join-dialog-room-id" class="code"></code></p>
             <label class="field">
-                <span class="field-label">Contraseña</span>
+                <span class="field-label" data-i18n="lobby.password">Contraseña</span>
                 <input type="password" id="join-dialog-password" required autocomplete="off">
             </label>
             <div class="dialog-actions">
-                <button type="button" class="btn btn--ghost" id="join-dialog-cancel">Cancelar</button>
-                <button type="submit" class="btn btn--primary" value="confirm">Unirse</button>
+                <button type="button" class="btn btn--ghost" id="join-dialog-cancel" data-i18n="dialog.cancel">Cancelar</button>
+                <button type="submit" class="btn btn--primary" value="confirm" data-i18n="lobby.join">Unirse</button>
             </div>
         </form>
     </dialog>
 
     <div id="toast-root" class="toast-root" aria-live="assertive" aria-atomic="true"></div>
 
+    <script src="i18n.js"></script>
     <script src="script.js"></script>
 </body>
 </html>
