@@ -212,8 +212,8 @@ function createNumixServer(options = {}) {
 
         const digits = room.settings.digits;
 
-        if (room.secrets[playerIndex] !== undefined) {
-            sendError(ws, 'SECRET_ALREADY_SUBMITTED');
+        if (Object.keys(room.secrets).length === MAX_PLAYERS_PER_ROOM) {
+            sendError(ws, 'INVALID_STATE');
             return;
         }
 
@@ -223,8 +223,9 @@ function createNumixServer(options = {}) {
         }
 
         const normalized = String(secret).trim();
+        const changed = room.secrets[playerIndex] !== undefined;
         room.secrets[playerIndex] = normalized;
-        send(ws, { type: 'secretConfirmed' });
+        send(ws, { type: 'secretConfirmed', secret: normalized, changed });
 
         if (Object.keys(room.secrets).length === MAX_PLAYERS_PER_ROOM) {
             room.state = 'playing';
@@ -304,17 +305,27 @@ function createNumixServer(options = {}) {
 
     function handlePlayAgain(ws) {
         const room = rooms.get(ws.playerData.roomId);
-        if (!room || room.state !== 'finished' || !room.players.includes(ws)) {
+        if (!room || !room.players.includes(ws)) {
             sendError(ws, 'INVALID_STATE');
             return;
         }
 
-        resetRoomToWaiting(room);
-        room.players.forEach((player) => {
-            send(player, { type: 'rematch', roomId: room.id });
-        });
-        broadcastRoom(room);
-        broadcastLobby();
+        if (room.state === 'finished') {
+            resetRoomToWaiting(room);
+            room.players.forEach((player) => {
+                send(player, { type: 'rematch', roomId: room.id });
+            });
+            broadcastRoom(room);
+            broadcastLobby();
+            return;
+        }
+
+        if (room.state === 'waiting') {
+            send(ws, { type: 'rematch', roomId: room.id });
+            return;
+        }
+
+        sendError(ws, 'INVALID_STATE');
     }
 
     wss.on('connection', (ws) => {

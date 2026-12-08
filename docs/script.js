@@ -2,6 +2,7 @@
 
 const WS_URL = 'wss://numix-backend-gt7g.onrender.com';
 const TOAST_DURATION_MS = 4500;
+const END_REMATCH_COUNTDOWN_SEC = 10;
 
 function tr(...args) {
     return window.NumixI18n.t(...args);
@@ -18,7 +19,11 @@ const state = {
     pendingJoinRoomId: null,
     mySecret: '',
     mySecretVisible: false,
+    secretLocked: false,
     lastPlayers: [],
+    endRematchTimerId: null,
+    endRematchSecondsRemaining: END_REMATCH_COUNTDOWN_SEC,
+    rematchRequested: false,
 };
 
 const dom = {
@@ -90,6 +95,88 @@ function refreshDynamicUi() {
     renderMySecretDisplay();
     updateTurnFromDom();
     if (state.lastPlayers.length) renderPlayers(state.lastPlayers);
+    if (state.secretLocked && state.mySecret) {
+        renderSecretChosenMessage();
+    }
+    if (state.endRematchTimerId) {
+        renderEndRematchCountdown();
+    }
+}
+
+function clearEndRematchCountdown() {
+    if (state.endRematchTimerId) {
+        clearInterval(state.endRematchTimerId);
+        state.endRematchTimerId = null;
+    }
+    const el = document.getElementById('end-rematch-countdown');
+    if (el) el.textContent = '';
+}
+
+function renderEndRematchCountdown() {
+    const el = document.getElementById('end-rematch-countdown');
+    if (!el) return;
+    el.textContent = tr('end.autoRematch', { seconds: state.endRematchSecondsRemaining });
+}
+
+function startEndRematchCountdown() {
+    clearEndRematchCountdown();
+    state.rematchRequested = false;
+    state.endRematchSecondsRemaining = END_REMATCH_COUNTDOWN_SEC;
+    renderEndRematchCountdown();
+
+    state.endRematchTimerId = setInterval(() => {
+        state.endRematchSecondsRemaining -= 1;
+        if (state.endRematchSecondsRemaining <= 0) {
+            clearEndRematchCountdown();
+            requestRematch();
+            return;
+        }
+        renderEndRematchCountdown();
+    }, 1000);
+}
+
+function requestRematch() {
+    clearEndRematchCountdown();
+    if (state.rematchRequested) return;
+    state.rematchRequested = true;
+    send({ type: 'playAgain' });
+}
+
+function celebrateWin() {
+    if (typeof confetti !== 'function') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const endMessage = document.getElementById('end-message');
+    const rect = endMessage?.getBoundingClientRect();
+    const x = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
+    const y = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;
+
+    confetti({ position: { x, y } });
+}
+
+function setSetupSecretEditing(editing) {
+    state.secretLocked = !editing;
+    document.getElementById('secret-entry-fields').classList.toggle('hidden', !editing);
+    document.getElementById('secret-locked').classList.toggle('hidden', editing);
+    const input = document.getElementById('input-secret');
+    input.disabled = !editing;
+    if (editing) {
+        document.getElementById('secret-status').textContent = tr('setup.pickAndConfirm');
+        input.focus();
+    }
+}
+
+function renderSecretChosenMessage() {
+    document.getElementById('secret-chosen-message').textContent =
+        tr('setup.numberChosen', { secret: state.mySecret });
+}
+
+function lockSetupSecret(secret) {
+    state.mySecret = secret;
+    setSetupSecretEditing(false);
+    renderSecretChosenMessage();
+    document.getElementById('secret-status').textContent = tr('setup.confirmed');
+    clearSetupTimer();
 }
 
 window.NumixApp = { onLocaleChange: refreshDynamicUi };
@@ -170,15 +257,12 @@ function handleServerMessage(data) {
             state.gameSettings = data.settings;
             showScreen('screen-setup');
             configureDigitInputs(data.settings.digits);
-            document.getElementById('secret-status').textContent = tr('setup.pickAndConfirm');
-            document.getElementById('btn-submit-secret').disabled = false;
+            setSetupSecretEditing(true);
             startSetupTimer(data.setupSeconds ?? data.settings?.turnTime ?? 30);
             break;
 
         case 'secretConfirmed':
-            document.getElementById('secret-status').textContent = tr('setup.confirmed');
-            document.getElementById('btn-submit-secret').disabled = true;
-            clearSetupTimer();
+            lockSetupSecret(data.secret ?? state.mySecret);
             break;
 
         case 'turnStart':
@@ -202,14 +286,19 @@ function handleServerMessage(data) {
             updateTurnUI(data.isMyTurn);
             break;
 
-        case 'gameOver':
+        case 'gameOver': {
+            const won = data.won ?? data.winner === 'Tu';
             showScreen('screen-end');
-            document.getElementById('end-message').textContent =
-                (data.won ?? data.winner === 'Tu') ? tr('end.won') : tr('end.lost');
+            document.getElementById('end-message').textContent = won ? tr('end.won') : tr('end.lost');
             document.getElementById('end-secret').textContent = data.opponentSecret;
+            if (won) celebrateWin();
+            startEndRematchCountdown();
             break;
+        }
 
         case 'rematch':
+            clearEndRematchCountdown();
+            state.rematchRequested = false;
             returnToRoom();
             break;
 
@@ -226,8 +315,8 @@ function returnToRoom() {
     clearSetupTimer();
     state.mySecret = '';
     state.mySecretVisible = false;
+    state.secretLocked = false;
     setReadyWaiting(false);
-    document.getElementById('btn-submit-secret').disabled = false;
     document.getElementById('input-guess').value = '';
     document.getElementById('input-secret').value = '';
     if (state.lastPlayers.length) {
@@ -523,6 +612,13 @@ document.getElementById('form-secret').addEventListener('submit', (event) => {
     send({ type: 'submitSecret', secret });
 });
 
+document.getElementById('btn-change-secret').addEventListener('click', () => {
+    const input = document.getElementById('input-secret');
+    input.value = state.mySecret;
+    setSetupSecretEditing(true);
+    document.getElementById('secret-status').textContent = tr('setup.pickAndConfirm');
+});
+
 document.getElementById('btn-toggle-my-secret').addEventListener('click', () => {
     toggleMySecretVisibility();
 });
@@ -540,7 +636,7 @@ document.getElementById('form-guess').addEventListener('submit', (event) => {
 });
 
 document.getElementById('btn-restart').addEventListener('click', () => {
-    send({ type: 'playAgain' });
+    requestRematch();
 });
 
 refreshDynamicUi();
