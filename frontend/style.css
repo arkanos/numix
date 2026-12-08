@@ -1,0 +1,81 @@
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background-color: #1a1a2e;
+    color: #e94560;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    margin: 0;
+}
+
+.screen {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    background: #16213e;
+    padding: 2rem;
+    border-radius: 15px;
+    box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+    width: 90%;
+    max-width: 500px;
+}
+
+.screen.active { display: flex; }
+
+h1, h2 { color: #0f3460; background: #e94560; padding: 0.5rem 1rem; border-radius: 8px; }
+h2 { font-size: 1.5rem; }
+
+input, button {
+    padding: 10px;
+    margin: 10px 0;
+    border-radius: 5px;
+    border: none;
+    font-size: 1rem;
+    width: 80%;
+}
+
+input { background: #0f3460; color: white; text-align: center; }
+button { background: #e94560; color: white; cursor: pointer; font-weight: bold; transition: 0.3s; }
+button:hover { background: #ff2e63; }
+
+.hidden { display: none !important; }
+
+.room-item {
+    background: #0f3460;
+    padding: 10px;
+    margin: 5px 0;
+    border-radius: 5px;
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+}
+
+.digit-box {
+    display: inline-block;
+    width: 40px;
+    height: 40px;
+    line-height: 40px;
+    text-align: center;
+    margin: 5px;
+    border-radius: 5px;
+    font-size: 1.5rem;
+    font-weight: bold;
+    color: white;
+}
+
+.green { background-color: #4caf50; }
+.gray { background-color: #555; }
+
+#game-board {
+    width: 100%;
+    max-height: 300px;
+    overflow-y: auto;
+    margin-bottom: 20px;
+}
+
+.guess-row {
+    display: flex;
+    justify-content: center;
+    margin: 10px 0;
+}

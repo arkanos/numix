@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Code Breaker Multiplayer</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Pantalla 1: Nombre -->
+    <div id="screen-name" class="screen active">
+        <h1>Code Breaker</h1>
+        <input type="text" id="input-name" placeholder="Tu nombre" maxlength="12">
+        <button id="btn-set-name">Entrar</button>
+    </div>
+
+    <!-- Pantalla 2: Lobby -->
+    <div id="screen-lobby" class="screen">
+        <h2>Salas Disponibles</h2>
+        <div id="room-list"></div>
+        <hr>
+        <h3>Crear Sala</h3>
+        <label>Dígitos: <input type="number" id="set-digits" value="4" min="2" max="8"></label>
+        <label>Intentos máx (-1 = inf): <input type="number" id="set-attempts" value="10"></label>
+        <label>Tiempo turno (s): <input type="number" id="set-time" value="30"></label>
+        <button id="btn-create-room">Crear Sala</button>
+    </div>
+
+    <!-- Pantalla 3: Esperando en Sala -->
+    <div id="screen-room" class="screen">
+        <h2>Sala: <span id="room-id-display"></span></h2>
+        <p>Contraseña: <strong id="room-pass-display"></strong></p>
+        <div id="join-room-area">
+            <input type="text" id="input-join-id" placeholder="ID Sala">
+            <input type="text" id="input-join-pass" placeholder="Contraseña">
+            <button id="btn-join-room">Unirse</button>
+        </div>
+        <div id="players-list"></div>
+        <button id="btn-ready" class="hidden">¡LISTO!</button>
+    </div>
+
+    <!-- Pantalla 4: Configurar Número Secreto -->
+    <div id="screen-setup" class="screen">
+        <h2>Define tu número secreto</h2>
+        <p>Tienes 30 segundos. <span id="setup-timer">30</span>s</p>
+        <input type="text" id="input-secret" maxlength="4" pattern="[0-9]+">
+        <button id="btn-submit-secret">Confirmar</button>
+        <p id="secret-status">Esperando oponente...</p>
+    </div>
+
+    <!-- Pantalla 5: Juego -->
+    <div id="screen-game" class="screen">
+        <h2 id="turn-indicator">Turno del oponente...</h2>
+        <p>Intentos restantes: <span id="attempts-left">10</span></p>
+        <div id="game-board"></div>
+        <div id="guess-area" class="hidden">
+            <input type="text" id="input-guess" maxlength="4" pattern="[0-9]+">
+            <button id="btn-guess">Adivinar</button>
+        </div>
+    </div>
+
+    <!-- Pantalla 6: Fin del juego -->
+    <div id="screen-end" class="screen">
+        <h1 id="end-message"></h1>
+        <p>El número era: <span id="end-secret"></span></p>
+        <button onclick="location.reload()">Volver al inicio</button>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
