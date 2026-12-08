@@ -7,6 +7,7 @@ const {
     MAX_PLAYER_NAME_LENGTH,
     formatAttemptsLeft,
     isValidDigitString,
+    generateRandomSecret,
     scoreGuess,
     isWinningResult,
     hasAttemptsRemaining,
@@ -50,6 +51,11 @@ test('isValidDigitString validates exact length numeric strings', () => {
     assert.equal(isValidDigitString('1234', 4), true);
     assert.equal(isValidDigitString('12a4', 4), false);
     assert.equal(isValidDigitString('123', 4), false);
+});
+
+test('generateRandomSecret returns numeric string of requested length', () => {
+    assert.match(generateRandomSecret(4), /^\d{4}$/);
+    assert.match(generateRandomSecret(6), /^\d{6}$/);
 });
 
 test('scoreGuess marks digit positions', () => {

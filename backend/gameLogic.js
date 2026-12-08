@@ -42,6 +42,15 @@ function isValidDigitString(value, digits) {
     return new RegExp(`^\\d{${digits}}$`).test(normalized);
 }
 
+function generateRandomSecret(digits) {
+    const length = Math.min(8, Math.max(2, Number(digits) || 4));
+    let secret = '';
+    for (let i = 0; i < length; i += 1) {
+        secret += String(Math.floor(Math.random() * 10));
+    }
+    return secret;
+}
+
 function scoreGuessMedium(guess, secret) {
     const normalizedGuess = String(guess ?? '').trim();
     return normalizedGuess.split('').map((digit, i) => (digit === secret[i] ? 'green' : 'gray'));
@@ -116,6 +125,7 @@ module.exports = {
     isUnlimitedAttempts,
     formatAttemptsLeft,
     isValidDigitString,
+    generateRandomSecret,
     scoreGuess,
     scoreGuessEasy,
     scoreGuessMedium,

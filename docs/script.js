@@ -17,6 +17,8 @@ const state = {
     gameSettings: null,
     setupTimerId: null,
     setupSecondsRemaining: 30,
+    setupEndsAt: null,
+    setupAutoSubmitSent: false,
     pendingJoinRoomId: null,
     mySecret: '',
     mySecretVisible: false,
@@ -89,7 +91,36 @@ function formatAttemptsLeft(maxAttempts, used = 0) {
 
 function updateSetupLead() {
     const lead = document.getElementById('setup-lead');
-    if (lead) lead.textContent = tr('setup.lead', { seconds: state.setupSecondsRemaining });
+    if (!lead) return;
+    if (state.secretLocked) {
+        lead.hidden = true;
+        return;
+    }
+    lead.hidden = false;
+    lead.textContent = tr('setup.lead', { seconds: state.setupSecondsRemaining });
+}
+
+function generateRandomSecret(digits) {
+    const length = Number.isFinite(digits) ? digits : 4;
+    let secret = '';
+    for (let i = 0; i < length; i += 1) {
+        secret += String(Math.floor(Math.random() * 10));
+    }
+    return secret;
+}
+
+function applySetupSecondsRemaining(seconds) {
+    state.setupSecondsRemaining = Math.max(0, seconds);
+    updateSetupLead();
+}
+
+function autoSubmitRandomSecretIfNeeded() {
+    if (state.secretLocked || state.setupAutoSubmitSent) return;
+    state.setupAutoSubmitSent = true;
+    const digits = state.gameSettings?.digits ?? 4;
+    const secret = generateRandomSecret(digits);
+    state.mySecret = secret;
+    send({ type: 'submitSecret', secret });
 }
 
 function refreshDynamicUi() {
@@ -165,7 +196,9 @@ function setSetupSecretEditing(editing) {
     const input = document.getElementById('input-secret');
     input.disabled = !editing;
     if (editing) {
+        state.setupAutoSubmitSent = false;
         document.getElementById('secret-status').textContent = tr('setup.pickAndConfirm');
+        updateSetupLead();
         input.focus();
     }
 }
@@ -175,12 +208,20 @@ function renderSecretChosenMessage() {
         tr('setup.numberChosen', { secret: state.mySecret });
 }
 
+function pauseSetupCountdownDisplay() {
+    if (state.setupTimerId) {
+        clearInterval(state.setupTimerId);
+        state.setupTimerId = null;
+    }
+}
+
 function lockSetupSecret(secret) {
     state.mySecret = secret;
     setSetupSecretEditing(false);
     renderSecretChosenMessage();
     document.getElementById('secret-status').textContent = tr('setup.confirmed');
-    clearSetupTimer();
+    pauseSetupCountdownDisplay();
+    updateSetupLead();
 }
 
 window.NumixApp = { onLocaleChange: refreshDynamicUi };
@@ -269,17 +310,33 @@ function handleServerMessage(data) {
 
         case 'gameStart':
             state.gameSettings = data.settings;
+            state.setupAutoSubmitSent = false;
             showScreen('screen-setup');
             configureDigitInputs(data.settings.digits);
             setSetupSecretEditing(true);
-            startSetupTimer(data.setupSeconds ?? data.settings?.turnTime ?? 30);
+            startSetupSync(data.setupEndsAt, data.setupSeconds ?? data.settings?.turnTime ?? 30);
+            break;
+
+        case 'setupTick':
+            if (data.setupEndsAt != null) state.setupEndsAt = data.setupEndsAt;
+            else if (data.secondsRemaining != null) {
+                state.setupEndsAt = Date.now() + data.secondsRemaining * 1000;
+            }
+            applySetupSecondsRemaining(
+                data.secondsRemaining ?? Math.ceil((state.setupEndsAt - Date.now()) / 1000),
+            );
+            if (state.setupSecondsRemaining <= 0) {
+                autoSubmitRandomSecretIfNeeded();
+            }
             break;
 
         case 'secretConfirmed':
+            state.setupAutoSubmitSent = true;
             lockSetupSecret(data.secret ?? state.mySecret);
             break;
 
         case 'turnStart':
+            clearSetupTimer();
             showScreen('screen-game');
             state.hardUnlocked = null;
             dom.gameBoard.innerHTML = `<p class="game-board-empty">${escapeHtml(tr('game.boardEmpty'))}</p>`;
@@ -333,6 +390,7 @@ function handleServerMessage(data) {
 
 function returnToRoom() {
     clearSetupTimer();
+    state.setupAutoSubmitSent = false;
     state.mySecret = '';
     state.mySecretVisible = false;
     state.secretLocked = false;
@@ -567,19 +625,25 @@ function clearSetupTimer() {
         clearInterval(state.setupTimerId);
         state.setupTimerId = null;
     }
+    state.setupEndsAt = null;
 }
 
-function startSetupTimer(seconds) {
+function startSetupSync(setupEndsAt, fallbackSeconds) {
     clearSetupTimer();
-    state.setupSecondsRemaining = seconds;
-    updateSetupLead();
+    state.setupAutoSubmitSent = false;
+    state.setupEndsAt = setupEndsAt ?? Date.now() + fallbackSeconds * 1000;
 
-    state.setupTimerId = setInterval(() => {
-        state.setupSecondsRemaining -= 1;
-        if (state.setupSecondsRemaining < 0) state.setupSecondsRemaining = 0;
-        updateSetupLead();
-        if (state.setupSecondsRemaining <= 0) clearSetupTimer();
-    }, 1000);
+    const tick = () => {
+        const remaining = Math.max(0, Math.ceil((state.setupEndsAt - Date.now()) / 1000));
+        applySetupSecondsRemaining(remaining);
+        if (remaining <= 0) {
+            clearSetupTimer();
+            autoSubmitRandomSecretIfNeeded();
+        }
+    };
+
+    tick();
+    state.setupTimerId = setInterval(tick, 500);
 }
 
 function updateTurnUI(isMyTurn) {
