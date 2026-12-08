@@ -2,69 +2,146 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#1a1a2e">
+    <meta name="description" content="Numix — adivina el número secreto de tu oponente">
     <title>Numix</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <!-- Pantalla 1: Nombre -->
-    <div id="screen-name" class="screen active">
-        <h1>Numix</h1>
-        <input type="text" id="input-name" placeholder="Tu nombre" maxlength="12">
-        <button id="btn-set-name">Entrar</button>
+    <div class="app">
+        <header class="app-header">
+            <p class="app-brand">Numix</p>
+            <p id="player-badge" class="player-badge hidden" aria-live="polite"></p>
+        </header>
+
+        <p id="connection-status" class="connection-status connection-status--idle" role="status" aria-live="polite">
+            Sin conectar
+        </p>
+
+        <main class="app-main">
+            <section id="screen-name" class="screen screen--active" aria-labelledby="title-name">
+                <h1 id="title-name" class="screen-title">Bienvenido</h1>
+                <p class="screen-lead">Elige un nombre para entrar al lobby.</p>
+                <form id="form-name" class="form-stack" novalidate>
+                    <label class="field">
+                        <span class="field-label">Tu nombre</span>
+                        <input type="text" id="input-name" name="name" placeholder="Ej. Ruben" maxlength="12" autocomplete="nickname" required>
+                    </label>
+                    <button type="submit" class="btn btn--primary btn--block" id="btn-set-name">Entrar</button>
+                </form>
+            </section>
+
+            <section id="screen-lobby" class="screen" aria-labelledby="title-lobby" hidden>
+                <h2 id="title-lobby" class="screen-title">Lobby</h2>
+
+                <h3 class="section-heading">Salas disponibles</h3>
+                <div id="room-list" class="room-list" aria-live="polite"></div>
+
+                <details class="panel" open>
+                    <summary class="panel-summary">Unirse con código</summary>
+                    <form id="form-join-code" class="form-stack">
+                        <label class="field">
+                            <span class="field-label">ID de sala</span>
+                            <input type="text" id="input-join-id" placeholder="ABCDEF" maxlength="6" autocomplete="off" autocapitalize="characters">
+                        </label>
+                        <label class="field">
+                            <span class="field-label">Contraseña</span>
+                            <input type="password" id="input-join-pass" placeholder="Contraseña" autocomplete="off">
+                        </label>
+                        <button type="submit" class="btn btn--secondary btn--block">Unirse</button>
+                    </form>
+                </details>
+
+                <details class="panel">
+                    <summary class="panel-summary">Crear sala</summary>
+                    <form id="form-create-room" class="form-stack">
+                        <label class="field">
+                            <span class="field-label">Dígitos</span>
+                            <input type="number" id="set-digits" value="4" min="2" max="8" inputmode="numeric">
+                        </label>
+                        <label class="field">
+                            <span class="field-label">Intentos máx. (−1 = ∞)</span>
+                            <input type="number" id="set-attempts" value="10" inputmode="numeric">
+                        </label>
+                        <label class="field">
+                            <span class="field-label">Tiempo por turno (s)</span>
+                            <input type="number" id="set-time" value="30" min="10" max="120" inputmode="numeric">
+                        </label>
+                        <button type="submit" class="btn btn--primary btn--block" id="btn-create-room">Crear sala</button>
+                    </form>
+                </details>
+            </section>
+
+            <section id="screen-room" class="screen" aria-labelledby="title-room" hidden>
+                <h2 id="title-room" class="screen-title">Tu sala</h2>
+                <dl class="room-meta">
+                    <div class="room-meta-row">
+                        <dt>ID</dt>
+                        <dd><code id="room-id-display" class="code"></code></dd>
+                    </div>
+                    <div class="room-meta-row">
+                        <dt>Contraseña</dt>
+                        <dd><code id="room-pass-display" class="code"></code></dd>
+                    </div>
+                </dl>
+                <p class="hint">Comparte el ID y la contraseña con tu oponente.</p>
+                <div id="players-list" class="players-list" aria-live="polite"></div>
+                <button type="button" id="btn-ready" class="btn btn--primary btn--block hidden">¡Listo!</button>
+            </section>
+
+            <section id="screen-setup" class="screen" aria-labelledby="title-setup" hidden>
+                <h2 id="title-setup" class="screen-title">Número secreto</h2>
+                <p class="screen-lead">
+                    Tienes <span id="setup-timer" class="timer">30</span> s para elegir tu número.
+                </p>
+                <form id="form-secret" class="form-stack">
+                    <label class="field">
+                        <span class="field-label">Tu número</span>
+                        <input type="text" id="input-secret" inputmode="numeric" pattern="[0-9]+" autocomplete="off" required>
+                    </label>
+                    <button type="submit" class="btn btn--primary btn--block" id="btn-submit-secret">Confirmar</button>
+                </form>
+                <p id="secret-status" class="status-text">Esperando oponente…</p>
+            </section>
+
+            <section id="screen-game" class="screen" aria-labelledby="title-game" hidden>
+                <h2 id="turn-indicator" class="screen-title turn-indicator">Turno del oponente</h2>
+                <p class="meta-line">Intentos restantes: <strong id="attempts-left">10</strong></p>
+                <div id="game-board" class="game-board" aria-label="Historial de intentos"></div>
+                <form id="guess-area" class="form-stack guess-form hidden">
+                    <label class="field">
+                        <span class="field-label">Tu intento</span>
+                        <input type="text" id="input-guess" inputmode="numeric" pattern="[0-9]+" autocomplete="off" required>
+                    </label>
+                    <button type="submit" class="btn btn--primary btn--block" id="btn-guess">Adivinar</button>
+                </form>
+            </section>
+
+            <section id="screen-end" class="screen" aria-labelledby="title-end" hidden>
+                <h1 id="end-message" class="screen-title screen-title--lg"></h1>
+                <p class="meta-line">El número era: <strong id="end-secret" class="code"></strong></p>
+                <button type="button" class="btn btn--secondary btn--block" id="btn-restart">Volver al inicio</button>
+            </section>
+        </main>
     </div>
 
-    <!-- Pantalla 2: Lobby -->
-    <div id="screen-lobby" class="screen">
-        <h2>Salas Disponibles</h2>
-        <div id="room-list"></div>
-        <hr>
-        <h3>Crear Sala</h3>
-        <label>Dígitos: <input type="number" id="set-digits" value="4" min="2" max="8"></label>
-        <label>Intentos máx (-1 = inf): <input type="number" id="set-attempts" value="10"></label>
-        <label>Tiempo turno (s): <input type="number" id="set-time" value="30"></label>
-        <button id="btn-create-room">Crear Sala</button>
-    </div>
+    <dialog id="join-dialog" class="dialog">
+        <form id="form-join-dialog" method="dialog" class="dialog-body">
+            <h3 class="dialog-title">Unirse a sala</h3>
+            <p class="dialog-lead">Sala <code id="join-dialog-room-id" class="code"></code></p>
+            <label class="field">
+                <span class="field-label">Contraseña</span>
+                <input type="password" id="join-dialog-password" required autocomplete="off">
+            </label>
+            <div class="dialog-actions">
+                <button type="button" class="btn btn--ghost" id="join-dialog-cancel">Cancelar</button>
+                <button type="submit" class="btn btn--primary" value="confirm">Unirse</button>
+            </div>
+        </form>
+    </dialog>
 
-    <!-- Pantalla 3: Esperando en Sala -->
-    <div id="screen-room" class="screen">
-        <h2>Sala: <span id="room-id-display"></span></h2>
-        <p>Contraseña: <strong id="room-pass-display"></strong></p>
-        <div id="join-room-area">
-            <input type="text" id="input-join-id" placeholder="ID Sala">
-            <input type="text" id="input-join-pass" placeholder="Contraseña">
-            <button id="btn-join-room">Unirse</button>
-        </div>
-        <div id="players-list"></div>
-        <button id="btn-ready" class="hidden">¡LISTO!</button>
-    </div>
-
-    <!-- Pantalla 4: Configurar Número Secreto -->
-    <div id="screen-setup" class="screen">
-        <h2>Define tu número secreto</h2>
-        <p>Tienes 30 segundos. <span id="setup-timer">30</span>s</p>
-        <input type="text" id="input-secret" maxlength="4" pattern="[0-9]+">
-        <button id="btn-submit-secret">Confirmar</button>
-        <p id="secret-status">Esperando oponente...</p>
-    </div>
-
-    <!-- Pantalla 5: Juego -->
-    <div id="screen-game" class="screen">
-        <h2 id="turn-indicator">Turno del oponente...</h2>
-        <p>Intentos restantes: <span id="attempts-left">10</span></p>
-        <div id="game-board"></div>
-        <div id="guess-area" class="hidden">
-            <input type="text" id="input-guess" maxlength="4" pattern="[0-9]+">
-            <button id="btn-guess">Adivinar</button>
-        </div>
-    </div>
-
-    <!-- Pantalla 6: Fin del juego -->
-    <div id="screen-end" class="screen">
-        <h1 id="end-message"></h1>
-        <p>El número era: <span id="end-secret"></span></p>
-        <button onclick="location.reload()">Volver al inicio</button>
-    </div>
+    <div id="toast-root" class="toast-root" aria-live="assertive" aria-atomic="true"></div>
 
     <script src="script.js"></script>
 </body>

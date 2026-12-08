@@ -1,196 +1,314 @@
-// server.js
 const WebSocket = require('ws');
-const server = new WebSocket.Server({ port: process.env.PORT || 8080 });
+
+const PORT = process.env.PORT || 8080;
+const ROOM_ID_LENGTH = 6;
+const ROOM_PASSWORD_LENGTH = 8;
+const MAX_PLAYERS_PER_ROOM = 2;
+
+const server = new WebSocket.Server({ port: PORT });
 
 const rooms = new Map();
 
-function generatePassword(length) {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+function generateToken(length, charset = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789') {
     let result = '';
-    for (let i = 0; i < length; i++) result += chars.charAt(Math.floor(Math.random() * chars.length));
+    for (let i = 0; i < length; i += 1) {
+        result += charset.charAt(Math.floor(Math.random() * charset.length));
+    }
     return result;
 }
 
-server.on('connection', (ws) => {
-    ws.playerData = { name: '', roomId: null };
+function parseMessage(raw) {
+    try {
+        return JSON.parse(raw);
+    } catch {
+        return null;
+    }
+}
 
-    ws.on('message', (message) => {
-        const data = JSON.parse(message);
-        
-        switch (data.type) {
-            case 'setName':
-                ws.playerData.name = data.name;
-                ws.send(JSON.stringify({ type: 'nameSet' }));
-                broadcastLobby();
-                break;
+function send(ws, payload) {
+    if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(payload));
+    }
+}
 
-            case 'getRooms':
-                sendLobby(ws);
-                break;
+function normalizeRoomId(roomId) {
+    return String(roomId ?? '').trim().toUpperCase();
+}
 
-            case 'createRoom':
-                const roomId = generatePassword(6).toUpperCase();
-                const password = generatePassword(8);
-                rooms.set(roomId, {
-                    id: roomId,
-                    password: password,
-                    settings: data.settings, // { digits, maxAttempts, turnTime }
-                    players: [ws],
-                    state: 'waiting', // waiting, setup, playing, finished
-                    secrets: {},
-                    currentTurn: null,
-                    guesses: {},
-                    attempts: {}
-                });
-                ws.playerData.roomId = roomId;
-                ws.send(JSON.stringify({ type: 'roomCreated', roomId, password }));
-                broadcastLobby();
-                break;
+function validateSettings(settings = {}) {
+    const digits = Number(settings.digits);
+    const maxAttempts = Number(settings.maxAttempts);
+    const turnTime = Number(settings.turnTime);
 
-            case 'joinRoom':
-                const room = rooms.get(data.roomId);
-                if (room && room.password === data.password && room.players.length < 2) {
-                    room.players.push(ws);
-                    ws.playerData.roomId = data.roomId;
-                    ws.send(JSON.stringify({ type: 'roomJoined', roomId: data.roomId, settings: room.settings }));
-                    broadcastRoom(room);
-                    broadcastLobby();
-                } else {
-                    ws.send(JSON.stringify({ type: 'error', message: 'Sala llena, contraseña incorrecta o no existe.' }));
-                }
-                break;
+    return {
+        digits: Number.isFinite(digits) ? Math.min(8, Math.max(2, digits)) : 4,
+        maxAttempts: Number.isFinite(maxAttempts) ? maxAttempts : 10,
+        turnTime: Number.isFinite(turnTime) ? Math.min(120, Math.max(10, turnTime)) : 30,
+    };
+}
 
-            case 'ready':
-                handleReady(ws);
-                break;
+function formatAttemptsLeft(settings, usedAttempts) {
+    if (settings.maxAttempts === -1) return '∞';
+    return Math.max(0, settings.maxAttempts - usedAttempts);
+}
 
-            case 'submitSecret':
-                handleSubmitSecret(ws, data.secret);
-                break;
-
-            case 'makeGuess':
-                handleGuess(ws, data.guess);
-                break;
-        }
-    });
-
-    ws.on('close', () => {
-        if (ws.playerData.roomId) {
-            const room = rooms.get(ws.playerData.roomId);
-            if (room) {
-                room.players = room.players.filter(p => p !== ws);
-                if (room.players.length === 0) rooms.delete(ws.playerData.roomId);
-                else broadcastRoom(room);
-            }
-        }
-        broadcastLobby();
-    });
-});
+function getPublicRooms() {
+    return Array.from(rooms.values())
+        .filter((room) => room.state === 'waiting')
+        .map((room) => ({
+            id: room.id,
+            players: room.players.length,
+            settings: room.settings,
+        }));
+}
 
 function broadcastLobby() {
-    const publicRooms = Array.from(rooms.values()).map(r => ({
-        id: r.id,
-        players: r.players.length,
-        settings: r.settings
-    }));
-    server.clients.forEach(client => {
-        if (client.readyState === WebSocket.OPEN && client.playerData.name) {
-            client.send(JSON.stringify({ type: 'lobbyUpdate', rooms: publicRooms }));
+    const publicRooms = getPublicRooms();
+    server.clients.forEach((client) => {
+        if (client.readyState === WebSocket.OPEN && client.playerData?.name) {
+            send(client, { type: 'lobbyUpdate', rooms: publicRooms });
         }
     });
 }
 
 function sendLobby(ws) {
-    const publicRooms = Array.from(rooms.values()).map(r => ({
-        id: r.id, players: r.players.length, settings: r.settings
-    }));
-    ws.send(JSON.stringify({ type: 'lobbyUpdate', rooms: publicRooms }));
+    send(ws, { type: 'lobbyUpdate', rooms: getPublicRooms() });
 }
 
 function broadcastRoom(room) {
-    const msg = JSON.stringify({
+    const payload = {
         type: 'roomUpdate',
-        players: room.players.map(p => p.playerData.name),
-        state: room.state
+        players: room.players.map((p) => p.playerData.name),
+        state: room.state,
+    };
+    const msg = JSON.stringify(payload);
+    room.players.forEach((p) => {
+        if (p.readyState === WebSocket.OPEN) p.send(msg);
     });
-    room.players.forEach(p => p.send(msg));
+}
+
+function removePlayerFromRoom(ws) {
+    const roomId = ws.playerData?.roomId;
+    if (!roomId) return;
+
+    const room = rooms.get(roomId);
+    if (!room) return;
+
+    room.players = room.players.filter((p) => p !== ws);
+    ws.playerData.roomId = null;
+
+    if (room.players.length === 0) {
+        rooms.delete(roomId);
+    } else {
+        broadcastRoom(room);
+    }
+}
+
+function handleSetName(ws, data) {
+    const name = String(data.name ?? '').trim().slice(0, 12);
+    if (!name) {
+        send(ws, { type: 'error', message: 'Nombre no válido.' });
+        return;
+    }
+    ws.playerData.name = name;
+    send(ws, { type: 'nameSet' });
+    broadcastLobby();
+}
+
+function handleCreateRoom(ws, data) {
+    if (ws.playerData.roomId) {
+        send(ws, { type: 'error', message: 'Ya estás en una sala.' });
+        return;
+    }
+
+    const roomId = generateToken(ROOM_ID_LENGTH, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789');
+    const password = generateToken(ROOM_PASSWORD_LENGTH);
+    const settings = validateSettings(data.settings);
+
+    rooms.set(roomId, {
+        id: roomId,
+        password,
+        settings,
+        players: [ws],
+        state: 'waiting',
+        secrets: {},
+        currentTurn: null,
+        guesses: { p1: [], p2: [] },
+        attempts: { p1: 0, p2: 0 },
+    });
+
+    ws.playerData.roomId = roomId;
+    send(ws, { type: 'roomCreated', roomId, password });
+    broadcastLobby();
+}
+
+function handleJoinRoom(ws, data) {
+    if (ws.playerData.roomId) {
+        send(ws, { type: 'error', message: 'Ya estás en una sala.' });
+        return;
+    }
+
+    const roomId = normalizeRoomId(data.roomId);
+    const room = rooms.get(roomId);
+    const password = String(data.password ?? '').trim();
+
+    if (!room || room.password !== password || room.players.length >= MAX_PLAYERS_PER_ROOM) {
+        send(ws, { type: 'error', message: 'Sala llena, contraseña incorrecta o no existe.' });
+        return;
+    }
+
+    room.players.push(ws);
+    ws.playerData.roomId = roomId;
+    send(ws, { type: 'roomJoined', roomId, settings: room.settings });
+    broadcastRoom(room);
+    broadcastLobby();
 }
 
 function handleReady(ws) {
     const room = rooms.get(ws.playerData.roomId);
-    if (room && room.players.length === 2 && room.state === 'waiting') {
-        room.state = 'setup';
-        room.secrets = {};
-        room.guesses = { p1: [], p2: [] };
-        room.attempts = { p1: 0, p2: 0 };
-        room.currentTurn = Math.random() < 0.5 ? 0 : 1;
-        
-        room.players.forEach(p => p.send(JSON.stringify({ 
-            type: 'gameStart', 
-            settings: room.settings,
-            isMyTurn: room.players.indexOf(p) === room.currentTurn
-        })));
+    if (!room || room.players.length !== MAX_PLAYERS_PER_ROOM || room.state !== 'waiting') {
+        return;
     }
+
+    room.state = 'setup';
+    room.secrets = {};
+    room.guesses = { p1: [], p2: [] };
+    room.attempts = { p1: 0, p2: 0 };
+    room.currentTurn = Math.random() < 0.5 ? 0 : 1;
+
+    room.players.forEach((player, index) => {
+        send(player, {
+            type: 'gameStart',
+            settings: room.settings,
+            setupSeconds: room.settings.turnTime,
+            isMyTurn: index === room.currentTurn,
+        });
+    });
 }
 
 function handleSubmitSecret(ws, secret) {
     const room = rooms.get(ws.playerData.roomId);
-    const playerIndex = room.players.indexOf(ws);
-    room.secrets[playerIndex] = secret;
-    
-    ws.send(JSON.stringify({ type: 'secretConfirmed' }));
+    if (!room) return;
 
-    if (Object.keys(room.secrets).length === 2) {
+    const playerIndex = room.players.indexOf(ws);
+    if (playerIndex === -1) return;
+
+    const digits = room.settings.digits;
+    const normalized = String(secret ?? '').trim();
+    if (!new RegExp(`^\\d{${digits}}$`).test(normalized)) {
+        send(ws, { type: 'error', message: `El secreto debe tener ${digits} dígitos.` });
+        return;
+    }
+
+    room.secrets[playerIndex] = normalized;
+    send(ws, { type: 'secretConfirmed' });
+
+    if (Object.keys(room.secrets).length === MAX_PLAYERS_PER_ROOM) {
         room.state = 'playing';
         broadcastRoom(room);
-        room.players.forEach((p, index) => {
-            p.send(JSON.stringify({ 
-                type: 'turnStart', 
+        room.players.forEach((player, index) => {
+            send(player, {
+                type: 'turnStart',
                 isMyTurn: index === room.currentTurn,
-                opponentGuesses: room.guesses[index === 0 ? 'p2' : 'p1']
-            }));
+                attemptsLeft: formatAttemptsLeft(room.settings, 0),
+            });
         });
     }
 }
 
 function handleGuess(ws, guess) {
     const room = rooms.get(ws.playerData.roomId);
+    if (!room || room.state !== 'playing') return;
+
     const playerIndex = room.players.indexOf(ws);
+    if (playerIndex !== room.currentTurn) {
+        send(ws, { type: 'error', message: 'No es tu turno.' });
+        return;
+    }
+
     const opponentIndex = playerIndex === 0 ? 1 : 0;
     const secret = room.secrets[opponentIndex];
-    
-    let result = [];
-    for (let i = 0; i < guess.length; i++) {
-        result.push(guess[i] === secret[i] ? 'green' : 'gray');
+    const digits = room.settings.digits;
+    const normalizedGuess = String(guess ?? '').trim();
+
+    if (!new RegExp(`^\\d{${digits}}$`).test(normalizedGuess)) {
+        send(ws, { type: 'error', message: `El intento debe tener ${digits} dígitos.` });
+        return;
     }
 
-    const key = playerIndex === 0 ? 'p1' : 'p2';
-    room.guesses[key].push({ guess, result });
-    room.attempts[key]++;
+    const result = normalizedGuess.split('').map((digit, i) => (digit === secret[i] ? 'green' : 'gray'));
+    const attemptsKey = playerIndex === 0 ? 'p1' : 'p2';
 
-    const isWin = result.every(r => r === 'green');
-    
+    room.guesses[attemptsKey].push({ guess: normalizedGuess, result });
+    room.attempts[attemptsKey] += 1;
+
+    const isWin = result.every((tone) => tone === 'green');
+
     if (isWin) {
         room.state = 'finished';
-        room.players.forEach((p, index) => {
-            p.send(JSON.stringify({ 
-                type: 'gameOver', 
+        room.players.forEach((player, index) => {
+            send(player, {
+                type: 'gameOver',
                 winner: index === playerIndex ? 'Tu' : 'Oponente',
-                opponentSecret: secret
-            }));
+                opponentSecret: secret,
+            });
         });
-    } else {
-        // Cambiar turno
-        room.currentTurn = opponentIndex;
-        room.players.forEach((p, index) => {
-            p.send(JSON.stringify({ 
-                type: 'turnUpdate', 
-                isMyTurn: index === room.currentTurn,
-                lastGuess: { guess, result },
-                attemptsLeft: room.settings.maxAttempts === -1 ? '∞' : room.settings.maxAttempts - room.attempts[index === 0 ? 'p1' : 'p2']
-            }));
-        });
+        return;
     }
+
+    room.currentTurn = opponentIndex;
+    room.players.forEach((player, index) => {
+        const key = index === 0 ? 'p1' : 'p2';
+        send(player, {
+            type: 'turnUpdate',
+            isMyTurn: index === room.currentTurn,
+            lastGuess: { guess: normalizedGuess, result },
+            attemptsLeft: formatAttemptsLeft(room.settings, room.attempts[key]),
+        });
+    });
 }
 
-console.log('Servidor WebSocket corriendo...');
+server.on('connection', (ws) => {
+    ws.playerData = { name: '', roomId: null };
+
+    ws.on('message', (message) => {
+        const data = parseMessage(message);
+        if (!data?.type) {
+            send(ws, { type: 'error', message: 'Mensaje no válido.' });
+            return;
+        }
+
+        switch (data.type) {
+            case 'setName':
+                handleSetName(ws, data);
+                break;
+            case 'getRooms':
+                sendLobby(ws);
+                break;
+            case 'createRoom':
+                handleCreateRoom(ws, data);
+                break;
+            case 'joinRoom':
+                handleJoinRoom(ws, data);
+                break;
+            case 'ready':
+                handleReady(ws);
+                break;
+            case 'submitSecret':
+                handleSubmitSecret(ws, data.secret);
+                break;
+            case 'makeGuess':
+                handleGuess(ws, data.guess);
+                break;
+            default:
+                send(ws, { type: 'error', message: 'Tipo de mensaje desconocido.' });
+        }
+    });
+
+    ws.on('close', () => {
+        removePlayerFromRoom(ws);
+        broadcastLobby();
+    });
+});
+
+console.log(`Numix WebSocket server listening on port ${PORT}`);
