@@ -24,6 +24,8 @@ const state = {
     endRematchTimerId: null,
     endRematchSecondsRemaining: END_REMATCH_COUNTDOWN_SEC,
     rematchRequested: false,
+    /** Per-position unlocked digits in hard mode; null until first guess. */
+    hardUnlocked: null,
 };
 
 const dom = {
@@ -267,6 +269,7 @@ function handleServerMessage(data) {
 
         case 'turnStart':
             showScreen('screen-game');
+            state.hardUnlocked = null;
             dom.gameBoard.innerHTML = `<p class="game-board-empty">${escapeHtml(tr('game.boardEmpty'))}</p>`;
             state.mySecretVisible = false;
             renderMySecretDisplay();
@@ -277,10 +280,15 @@ function handleServerMessage(data) {
 
         case 'turnUpdate':
             if (data.lastGuess) {
-                if (dom.gameBoard.querySelector('.game-board-empty')) {
-                    dom.gameBoard.innerHTML = '';
+                if (isHardMode()) {
+                    mergeHardUnlock(data.lastGuess);
+                    renderHardUnlockBoard();
+                } else {
+                    if (dom.gameBoard.querySelector('.game-board-empty')) {
+                        dom.gameBoard.innerHTML = '';
+                    }
+                    renderGuess(data.lastGuess);
                 }
-                renderGuess(data.lastGuess);
             }
             document.getElementById('attempts-left').textContent = String(data.attemptsLeft);
             updateTurnUI(data.isMyTurn);
@@ -316,6 +324,7 @@ function returnToRoom() {
     state.mySecret = '';
     state.mySecretVisible = false;
     state.secretLocked = false;
+    state.hardUnlocked = null;
     setReadyWaiting(false);
     document.getElementById('input-guess').value = '';
     document.getElementById('input-secret').value = '';
@@ -369,7 +378,13 @@ function renderLobby(rooms) {
         const playerCount = getPlayerCount(room);
         const canJoin = playerCount < 2;
         const digits = room.settings?.digits;
-        const meta = tr('lobby.players', { count: playerCount }) + (digits ? ` ${tr('lobby.digitsShort', { digits })}` : '');
+        const difficulty = room.settings?.difficulty;
+        const difficultyKey = difficulty ? `lobby.difficulty${difficulty.charAt(0).toUpperCase()}${difficulty.slice(1)}` : '';
+        let meta = tr('lobby.players', { count: playerCount });
+        if (digits) meta += ` ${tr('lobby.digitsShort', { digits })}`;
+        if (difficultyKey && tr(difficultyKey) !== difficultyKey) {
+            meta += ` · ${tr(difficultyKey)}`;
+        }
 
         const item = document.createElement('article');
         item.className = 'room-item';
@@ -443,21 +458,57 @@ function toggleMySecretVisibility() {
     renderMySecretDisplay();
 }
 
-function renderGuess(guessData) {
+function isHardMode() {
+    return state.gameSettings?.difficulty === 'hard';
+}
+
+function getGameDigits() {
+    return state.gameSettings?.digits ?? 4;
+}
+
+function toneFromResult(resultTone) {
+    if (resultTone === 'green') return 'green';
+    if (resultTone === 'orange') return 'orange';
+    return 'gray';
+}
+
+function buildDigitRow(chars, tones) {
     const row = document.createElement('div');
     row.className = 'guess-row';
     row.setAttribute('role', 'list');
 
-    guessData.guess.split('').forEach((digit, i) => {
-        const tone = guessData.result[i] === 'green' ? 'green' : 'gray';
+    chars.forEach((digit, i) => {
         const box = document.createElement('div');
-        box.className = `digit-box digit-box--${tone}`;
+        box.className = `digit-box digit-box--${tones[i]}`;
         box.textContent = digit;
         box.setAttribute('role', 'listitem');
         row.appendChild(box);
     });
 
-    dom.gameBoard.appendChild(row);
+    return row;
+}
+
+function mergeHardUnlock(lastGuess) {
+    const digits = getGameDigits();
+    if (!state.hardUnlocked) {
+        state.hardUnlocked = Array(digits).fill('*');
+    }
+    lastGuess.result.forEach((tone, i) => {
+        if (tone === 'green') state.hardUnlocked[i] = lastGuess.guess[i];
+    });
+}
+
+function renderHardUnlockBoard() {
+    if (!state.hardUnlocked) return;
+    dom.gameBoard.innerHTML = '';
+    const tones = state.hardUnlocked.map((ch) => (ch === '*' ? 'gray' : 'green'));
+    dom.gameBoard.appendChild(buildDigitRow(state.hardUnlocked, tones));
+}
+
+function renderGuess(guessData) {
+    const chars = guessData.guess.split('');
+    const tones = guessData.result.map((tone) => toneFromResult(tone));
+    dom.gameBoard.appendChild(buildDigitRow(chars, tones));
     dom.gameBoard.scrollTop = dom.gameBoard.scrollHeight;
 }
 
@@ -537,6 +588,7 @@ function readRoomSettingsFromForm() {
         digits: Number.isFinite(digits) ? digits : 4,
         maxAttempts: Number.isFinite(maxAttempts) ? Math.max(0, maxAttempts) : 10,
         turnTime: Number.isFinite(turnTime) ? turnTime : 30,
+        difficulty: document.getElementById('set-difficulty').value || 'medium',
     };
 }
 

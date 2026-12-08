@@ -78,6 +78,14 @@
                             <span class="field-label" data-i18n="lobby.turnTime">Tiempo por turno (s)</span>
                             <input type="number" id="set-time" value="30" min="10" max="120" inputmode="numeric">
                         </label>
+                        <label class="field">
+                            <span class="field-label" data-i18n="lobby.difficulty">Dificultad</span>
+                            <select id="set-difficulty">
+                                <option value="easy" data-i18n="lobby.difficultyEasy">Fácil</option>
+                                <option value="medium" selected data-i18n="lobby.difficultyMedium">Media</option>
+                                <option value="hard" data-i18n="lobby.difficultyHard">Difícil</option>
+                            </select>
+                        </label>
                         <button type="submit" class="btn btn--primary btn--block" id="btn-create-room" data-i18n="lobby.createBtn">Crear sala</button>
                     </form>
                 </details>

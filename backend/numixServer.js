@@ -6,6 +6,7 @@ const {
     formatAttemptsLeft,
     isValidDigitString,
     scoreGuess,
+    buildLastGuessPayload,
     isWinningResult,
     hasAttemptsRemaining,
 } = require('./gameLogic');
@@ -272,7 +273,7 @@ function createNumixServer(options = {}) {
         }
 
         const normalizedGuess = String(guess).trim();
-        const result = scoreGuess(normalizedGuess, secret);
+        const result = scoreGuess(normalizedGuess, secret, room.settings.difficulty);
         const attemptsKey = playerIndex === 0 ? 'p1' : 'p2';
 
         room.guesses[attemptsKey].push({ guess: normalizedGuess, result });
@@ -297,7 +298,7 @@ function createNumixServer(options = {}) {
                 attemptsLeft: formatAttemptsLeft(room.settings, room.attempts[key]),
             };
             if (index === playerIndex) {
-                payload.lastGuess = { guess: normalizedGuess, result };
+                payload.lastGuess = buildLastGuessPayload(normalizedGuess, result, room.settings.difficulty);
             }
             send(player, payload);
         });

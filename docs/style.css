@@ -312,7 +312,8 @@ body {
 
 input[type='text'],
 input[type='password'],
-input[type='number'] {
+input[type='number'],
+select {
     width: 100%;
     min-height: var(--touch-min);
     padding: 0.65rem 0.85rem;
@@ -666,6 +667,10 @@ input::placeholder {
 
 .digit-box--gray {
     background: #4a5568;
+}
+
+.digit-box--orange {
+    background: #d97706;
 }
 
 .dialog {

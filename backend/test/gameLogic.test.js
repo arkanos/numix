@@ -15,12 +15,16 @@ test('validateSettings clamps digits and turn time', () => {
         digits: 2,
         maxAttempts: 10,
         turnTime: 10,
+        difficulty: 'medium',
     });
     assert.deepEqual(validateSettings({ digits: 99, maxAttempts: 5, turnTime: 999 }), {
         digits: 8,
         maxAttempts: 5,
         turnTime: 120,
+        difficulty: 'medium',
     });
+    assert.equal(validateSettings({ difficulty: 'easy' }).difficulty, 'easy');
+    assert.equal(validateSettings({ difficulty: 'invalid' }).difficulty, 'medium');
 });
 
 test('normalizeRoomId uppercases and trims', () => {
@@ -44,6 +48,11 @@ test('scoreGuess marks digit positions', () => {
     assert.deepEqual(scoreGuess('1234', '1234'), ['green', 'green', 'green', 'green']);
     assert.deepEqual(scoreGuess('0000', '1234'), ['gray', 'gray', 'gray', 'gray']);
     assert.deepEqual(scoreGuess('1034', '1234'), ['green', 'gray', 'green', 'green']);
+});
+
+test('scoreGuess easy mode marks present digits in wrong position', () => {
+    assert.deepEqual(scoreGuess('2134', '1234', 'easy'), ['orange', 'orange', 'green', 'green']);
+    assert.deepEqual(scoreGuess('2211', '1212', 'easy'), ['orange', 'green', 'green', 'orange']);
 });
 
 test('isWinningResult detects full match', () => {
