@@ -1,5 +1,3 @@
-// CAMBIA ESTA URL por la URL de tu servidor backend (Render, Railway, etc.)
-// Si lo pruebas en local, usa 'ws://localhost:8080'
 const WS_URL = 'wss://numix-backend-gt7g.onrender.com'; 
 
 let ws;
@@ -102,8 +100,22 @@ function renderLobby(rooms) {
     rooms.forEach(room => {
         const div = document.createElement('div');
         div.className = 'room-item';
-        div.innerHTML = `<span>Sala: ${room.id}</span><span>${room.players.length}/2</span>`;
+        div.innerHTML = `
+            <span>Sala: ${room.id}</span>
+            <span>${room.players}/2</span>
+            <button class="btn-join-room" data-room-id="${room.id}">Unirse</button>
+        `;
         list.appendChild(div);
+    });
+
+    document.querySelectorAll('.btn-join-room').forEach(btn => {
+        btn.onclick = () => {
+            const roomId = btn.dataset.roomId;
+            const password = prompt('Introduce la contraseña de la sala:');
+            if (password) {
+                ws.send(JSON.stringify({ type: 'joinRoom', roomId: roomId, password: password }));
+            }
+        };
     });
 }
 

@@ -79,3 +79,14 @@ button:hover { background: #ff2e63; }
     justify-content: center;
     margin: 10px 0;
 }
+
+.btn-join-room {
+    width: auto !important;
+    padding: 5px 15px !important;
+    margin: 0 !important;
+    font-size: 0.9rem !important;
+}
+
+.room-item {
+    align-items: center;
+}
