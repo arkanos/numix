@@ -109,6 +109,30 @@ test('rejects invalid join credentials', async (t) => {
     late.close();
 });
 
+test('turnUpdate includes lastGuess only for the player who guessed', async (t) => {
+    const { wss, close } = createNumixServer({ port: 0 });
+    t.after(async () => {
+        await close();
+    });
+
+    const url = `ws://127.0.0.1:${wss.address().port}`;
+    const { p1, p2, p1Turn } = await startMatch(url, { digits: 4, maxAttempts: 10, turnTime: 30 });
+
+    const starter = p1Turn.isMyTurn ? p1 : p2;
+    const waiter = p1Turn.isMyTurn ? p2 : p1;
+
+    starter.send({ type: 'makeGuess', guess: '0000' });
+
+    const guesserUpdate = await starter.waitForType('turnUpdate');
+    const opponentUpdate = await waiter.waitForType('turnUpdate');
+
+     assert.ok(guesserUpdate.lastGuess);
+    assert.equal(opponentUpdate.lastGuess, undefined);
+
+    p1.close();
+    p2.close();
+});
+
 test('ends game when attempts are exhausted', async (t) => {
     const { wss, close } = createNumixServer({ port: 0 });
     t.after(async () => {

@@ -107,8 +107,25 @@
 
             <section id="screen-game" class="screen" aria-labelledby="title-game" hidden>
                 <h2 id="turn-indicator" class="screen-title turn-indicator">Turno del oponente</h2>
-                <p class="meta-line">Intentos restantes: <strong id="attempts-left">10</strong></p>
-                <div id="game-board" class="game-board" aria-label="Historial de intentos"></div>
+                <div class="my-secret-panel">
+                    <div class="my-secret-row">
+                        <span class="field-label">Tu número</span>
+                        <button type="button" id="btn-toggle-my-secret" class="icon-btn" aria-label="Mostrar tu número" aria-pressed="false" title="Mostrar / ocultar">
+                            <svg class="icon-eye icon-eye--show" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                                <circle cx="12" cy="12" r="3"/>
+                            </svg>
+                            <svg class="icon-eye icon-eye--hide hidden" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
+                                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+                                <line x1="1" y1="1" x2="23" y2="23"/>
+                            </svg>
+                        </button>
+                    </div>
+                    <p id="my-secret-display" class="my-secret-display" aria-live="polite"></p>
+                </div>
+                <p class="meta-line">Tus intentos restantes: <strong id="attempts-left">10</strong></p>
+                <div id="game-board" class="game-board" aria-label="Tus intentos"></div>
                 <form id="form-guess" class="form-stack guess-form hidden">
                     <label class="field">
                         <span class="field-label">Tu intento</span>

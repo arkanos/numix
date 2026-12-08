@@ -277,12 +277,15 @@ function createNumixServer(options = {}) {
         room.currentTurn = opponentIndex;
         room.players.forEach((player, index) => {
             const key = index === 0 ? 'p1' : 'p2';
-            send(player, {
+            const payload = {
                 type: 'turnUpdate',
                 isMyTurn: index === room.currentTurn,
-                lastGuess: { guess: normalizedGuess, result },
                 attemptsLeft: formatAttemptsLeft(room.settings, room.attempts[key]),
-            });
+            };
+            if (index === playerIndex) {
+                payload.lastGuess = { guess: normalizedGuess, result };
+            }
+            send(player, payload);
         });
     }
 

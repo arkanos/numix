@@ -10,6 +10,8 @@ const state = {
     gameSettings: null,
     setupTimerId: null,
     pendingJoinRoomId: null,
+    mySecret: '',
+    mySecretVisible: false,
 };
 
 const dom = {
@@ -148,17 +150,21 @@ function handleServerMessage(data) {
 
         case 'turnStart':
             showScreen('screen-game');
-            dom.gameBoard.innerHTML = '<p class="game-board-empty">Aún no hay intentos.</p>';
+            dom.gameBoard.innerHTML = '<p class="game-board-empty">Aún no has intentado.</p>';
+            state.mySecretVisible = false;
+            renderMySecretDisplay();
             updateTurnUI(data.isMyTurn);
             document.getElementById('attempts-left').textContent =
                 data.attemptsLeft ?? formatAttemptsLeft(state.gameSettings?.maxAttempts ?? 10);
             break;
 
         case 'turnUpdate':
-            if (dom.gameBoard.querySelector('.game-board-empty')) {
-                dom.gameBoard.innerHTML = '';
+            if (data.lastGuess) {
+                if (dom.gameBoard.querySelector('.game-board-empty')) {
+                    dom.gameBoard.innerHTML = '';
+                }
+                renderGuess(data.lastGuess);
             }
-            renderGuess(data.lastGuess);
             document.getElementById('attempts-left').textContent = String(data.attemptsLeft);
             updateTurnUI(data.isMyTurn);
             break;
@@ -251,6 +257,48 @@ function renderPlayers(players) {
         <h3>Jugadores (${players.length}/2)</h3>
         ${players.map((name) => `<div class="player-chip">${escapeHtml(name)}</div>`).join('')}
     `;
+}
+
+function maskSecret(secret) {
+    return '•'.repeat(secret.length);
+}
+
+function renderMySecretDisplay() {
+    const display = document.getElementById('my-secret-display');
+    const toggle = document.getElementById('btn-toggle-my-secret');
+    const showIcon = toggle.querySelector('.icon-eye--show');
+    const hideIcon = toggle.querySelector('.icon-eye--hide');
+
+    if (!state.mySecret) {
+        display.textContent = '—';
+        display.classList.add('my-secret-display--masked');
+        toggle.disabled = true;
+        return;
+    }
+
+    toggle.disabled = false;
+    toggle.setAttribute('aria-pressed', String(state.mySecretVisible));
+    toggle.setAttribute(
+        'aria-label',
+        state.mySecretVisible ? 'Ocultar tu número' : 'Mostrar tu número',
+    );
+
+    showIcon.classList.toggle('hidden', state.mySecretVisible);
+    hideIcon.classList.toggle('hidden', !state.mySecretVisible);
+
+    if (state.mySecretVisible) {
+        display.textContent = state.mySecret;
+        display.classList.remove('my-secret-display--masked');
+    } else {
+        display.textContent = maskSecret(state.mySecret);
+        display.classList.add('my-secret-display--masked');
+    }
+}
+
+function toggleMySecretVisibility() {
+    if (!state.mySecret) return;
+    state.mySecretVisible = !state.mySecretVisible;
+    renderMySecretDisplay();
 }
 
 function renderGuess(guessData) {
@@ -412,7 +460,13 @@ document.getElementById('form-secret').addEventListener('submit', (event) => {
         showToast(`Introduce ${digits} dígitos.`, 'error');
         return;
     }
+    state.mySecret = secret;
+    state.mySecretVisible = false;
     send({ type: 'submitSecret', secret });
+});
+
+document.getElementById('btn-toggle-my-secret').addEventListener('click', () => {
+    toggleMySecretVisibility();
 });
 
 document.getElementById('form-guess').addEventListener('submit', (event) => {
