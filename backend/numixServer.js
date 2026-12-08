@@ -53,8 +53,61 @@ function createNumixServer(options = {}) {
         }
     }
 
+    function stopTurnTimer(room) {
+        if (room.turnIntervalId) {
+            clearInterval(room.turnIntervalId);
+            room.turnIntervalId = null;
+        }
+    }
+
+    function turnTimingPayload(room) {
+        const remaining = Math.max(0, Math.ceil((room.turnEndsAt - Date.now()) / 1000));
+        return {
+            turnEndsAt: room.turnEndsAt,
+            turnSecondsRemaining: remaining,
+        };
+    }
+
+    function broadcastTurnTick(room) {
+        const remaining = Math.max(0, Math.ceil((room.turnEndsAt - Date.now()) / 1000));
+        room.players.forEach((player, index) => {
+            send(player, {
+                type: 'turnTick',
+                secondsRemaining: remaining,
+                turnEndsAt: room.turnEndsAt,
+                isMyTurn: index === room.currentTurn,
+            });
+        });
+        return remaining;
+    }
+
+    function startTurnTimer(room) {
+        stopTurnTimer(room);
+        room.turnEndsAt = Date.now() + room.settings.turnTime * 1000;
+        broadcastTurnTick(room);
+        room.turnIntervalId = setInterval(() => {
+            if (room.state !== 'playing') {
+                stopTurnTimer(room);
+                return;
+            }
+            const remaining = broadcastTurnTick(room);
+            if (remaining <= 0) {
+                stopTurnTimer(room);
+                expireTurn(room);
+            }
+        }, 1000);
+    }
+
+    function expireTurn(room) {
+        if (room.state !== 'playing') return;
+        const playerIndex = room.currentTurn;
+        const guess = generateRandomSecret(room.settings.digits);
+        processGuess(room, playerIndex, guess);
+    }
+
     function resetRoomToWaiting(room) {
         stopSetupTimer(room);
+        stopTurnTimer(room);
         room.state = 'waiting';
         room.ready = new Set();
         room.secrets = {};
@@ -90,13 +143,53 @@ function createNumixServer(options = {}) {
 
         stopSetupTimer(room);
         room.state = 'playing';
+        startTurnTimer(room);
         broadcastRoom(room);
         room.players.forEach((player, index) => {
             send(player, {
                 type: 'turnStart',
                 isMyTurn: index === room.currentTurn,
                 attemptsLeft: formatAttemptsLeft(room.settings, 0),
+                ...turnTimingPayload(room),
             });
+        });
+    }
+
+    function processGuess(room, playerIndex, normalizedGuess) {
+        const opponentIndex = playerIndex === 0 ? 1 : 0;
+        const secret = room.secrets[opponentIndex];
+        const result = scoreGuess(normalizedGuess, secret, room.settings.difficulty);
+        const attemptsKey = playerIndex === 0 ? 'p1' : 'p2';
+
+        room.guesses[attemptsKey].push({ guess: normalizedGuess, result });
+        room.attempts[attemptsKey] += 1;
+
+        if (isWinningResult(result)) {
+            stopTurnTimer(room);
+            endGame(room, playerIndex);
+            return;
+        }
+
+        if (!hasAttemptsRemaining(room.settings, room.attempts[attemptsKey])) {
+            stopTurnTimer(room);
+            endGame(room, opponentIndex);
+            return;
+        }
+
+        room.currentTurn = opponentIndex;
+        startTurnTimer(room);
+        room.players.forEach((player, index) => {
+            const key = index === 0 ? 'p1' : 'p2';
+            const payload = {
+                type: 'turnUpdate',
+                isMyTurn: index === room.currentTurn,
+                attemptsLeft: formatAttemptsLeft(room.settings, room.attempts[key]),
+                ...turnTimingPayload(room),
+            };
+            if (index === playerIndex) {
+                payload.lastGuess = buildLastGuessPayload(normalizedGuess, result, room.settings.difficulty);
+            }
+            send(player, payload);
         });
     }
 
@@ -336,6 +429,7 @@ function createNumixServer(options = {}) {
     }
 
     function endGame(room, winnerPlayerIndex) {
+        stopTurnTimer(room);
         room.state = 'finished';
         room.players.forEach((player, index) => {
             const opponentIndex = index === 0 ? 1 : 0;
@@ -357,8 +451,6 @@ function createNumixServer(options = {}) {
             return;
         }
 
-        const opponentIndex = playerIndex === 0 ? 1 : 0;
-        const secret = room.secrets[opponentIndex];
         const digits = room.settings.digits;
 
         if (!isValidDigitString(guess, digits)) {
@@ -366,36 +458,8 @@ function createNumixServer(options = {}) {
             return;
         }
 
-        const normalizedGuess = String(guess).trim();
-        const result = scoreGuess(normalizedGuess, secret, room.settings.difficulty);
-        const attemptsKey = playerIndex === 0 ? 'p1' : 'p2';
-
-        room.guesses[attemptsKey].push({ guess: normalizedGuess, result });
-        room.attempts[attemptsKey] += 1;
-
-        if (isWinningResult(result)) {
-            endGame(room, playerIndex);
-            return;
-        }
-
-        if (!hasAttemptsRemaining(room.settings, room.attempts[attemptsKey])) {
-            endGame(room, opponentIndex);
-            return;
-        }
-
-        room.currentTurn = opponentIndex;
-        room.players.forEach((player, index) => {
-            const key = index === 0 ? 'p1' : 'p2';
-            const payload = {
-                type: 'turnUpdate',
-                isMyTurn: index === room.currentTurn,
-                attemptsLeft: formatAttemptsLeft(room.settings, room.attempts[key]),
-            };
-            if (index === playerIndex) {
-                payload.lastGuess = buildLastGuessPayload(normalizedGuess, result, room.settings.difficulty);
-            }
-            send(player, payload);
-        });
+        stopTurnTimer(room);
+        processGuess(room, playerIndex, String(guess).trim());
     }
 
     function handlePlayAgain(ws) {

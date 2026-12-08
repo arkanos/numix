@@ -194,6 +194,12 @@ body {
     .btn {
         transition: none;
     }
+    .game-turn-watch--shake {
+        animation: none;
+    }
+    .game-turn-bar-fill {
+        transition: none;
+    }
 }
 
 .screen-title {
@@ -221,6 +227,71 @@ body {
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: var(--color-text-muted);
+}
+
+.game-turn-timer {
+    margin: 0 0 var(--space-md);
+}
+
+.game-turn-timer-head {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-xs);
+    margin-bottom: var(--space-xs);
+}
+
+.game-turn-watch {
+    font-size: 1.125rem;
+    line-height: 1;
+    display: inline-block;
+    transform-origin: center center;
+}
+
+.game-turn-watch--shake {
+    animation: turn-watch-shake 0.36s ease;
+}
+
+@keyframes turn-watch-shake {
+    0%,
+    100% {
+        transform: rotate(0deg);
+    }
+    20% {
+        transform: rotate(-14deg);
+    }
+    40% {
+        transform: rotate(12deg);
+    }
+    60% {
+        transform: rotate(-8deg);
+    }
+    80% {
+        transform: rotate(6deg);
+    }
+}
+
+.game-turn-countdown {
+    margin: 0;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+    text-align: center;
+}
+
+.game-turn-bar {
+    height: 7px;
+    border-radius: 999px;
+    background: var(--color-border);
+    overflow: hidden;
+}
+
+.game-turn-bar-fill {
+    height: 100%;
+    width: 100%;
+    border-radius: 999px;
+    background: var(--color-success);
+    transition: width 0.45s linear;
 }
 
 .meta-line {

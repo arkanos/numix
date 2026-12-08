@@ -130,6 +130,15 @@
 
             <section id="screen-game" class="screen" aria-labelledby="title-game" hidden>
                 <h2 id="turn-indicator" class="screen-title turn-indicator" data-i18n="game.turnOpponent">Turno del oponente</h2>
+                <div id="game-turn-timer" class="game-turn-timer" hidden>
+                    <div class="game-turn-timer-head">
+                        <span id="game-turn-watch" class="game-turn-watch" aria-hidden="true">⏱️</span>
+                        <p id="game-turn-countdown" class="game-turn-countdown" aria-live="polite"></p>
+                    </div>
+                    <div id="game-turn-bar" class="game-turn-bar" role="progressbar" aria-valuemin="0" aria-valuemax="30" aria-valuenow="0">
+                        <div id="game-turn-bar-fill" class="game-turn-bar-fill"></div>
+                    </div>
+                </div>
                 <div class="my-secret-panel">
                     <div class="my-secret-row">
                         <span class="field-label" data-i18n="game.yourNumber">Tu número</span>

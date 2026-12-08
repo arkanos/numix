@@ -19,6 +19,10 @@ const state = {
     setupSecondsRemaining: 30,
     setupEndsAt: null,
     setupAutoSubmitSent: false,
+    turnEndsAt: null,
+    turnSecondsRemaining: 0,
+    turnTimerId: null,
+    isMyGuessTurn: false,
     pendingJoinRoomId: null,
     mySecret: '',
     mySecretVisible: false,
@@ -135,6 +139,94 @@ function refreshDynamicUi() {
     }
     if (state.endRematchTimerId) {
         renderEndRematchCountdown();
+    }
+    updateTurnCountdownDisplay();
+}
+
+function pulseTurnWatchShake() {
+    const icon = document.getElementById('game-turn-watch');
+    if (!icon || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    icon.classList.remove('game-turn-watch--shake');
+    void icon.offsetWidth;
+    icon.classList.add('game-turn-watch--shake');
+}
+
+function clearTurnCountdown() {
+    if (state.turnTimerId) {
+        clearInterval(state.turnTimerId);
+        state.turnTimerId = null;
+    }
+    state.turnEndsAt = null;
+    state.turnSecondsRemaining = 0;
+    updateTurnTimerVisuals();
+}
+
+function applyTurnSecondsRemaining(seconds) {
+    const prevSeconds = state.turnSecondsRemaining;
+    state.turnSecondsRemaining = Math.max(0, seconds);
+    if (state.turnEndsAt != null && state.turnSecondsRemaining !== prevSeconds) {
+        pulseTurnWatchShake();
+    }
+    updateTurnTimerVisuals();
+}
+
+function updateTurnTimerVisuals() {
+    const wrapper = document.getElementById('game-turn-timer');
+    const label = document.getElementById('game-turn-countdown');
+    const bar = document.getElementById('game-turn-bar');
+    const fill = document.getElementById('game-turn-bar-fill');
+
+    if (!wrapper || !label) return;
+
+    if (state.turnEndsAt == null) {
+        wrapper.hidden = true;
+        label.textContent = '';
+        if (fill) fill.style.width = '0%';
+        return;
+    }
+
+    wrapper.hidden = false;
+    const key = state.isMyGuessTurn ? 'game.turnCountdownYours' : 'game.turnCountdownOpponent';
+    label.textContent = tr(key, { seconds: state.turnSecondsRemaining });
+
+    const totalMs = (state.gameSettings?.turnTime ?? 30) * 1000;
+    const remainingMs = Math.max(0, state.turnEndsAt - Date.now());
+    const pct = totalMs > 0 ? Math.min(100, (remainingMs / totalMs) * 100) : 0;
+    if (fill) fill.style.width = `${pct}%`;
+
+    const turnTime = state.gameSettings?.turnTime ?? 30;
+    if (bar) {
+        bar.setAttribute('aria-valuemax', String(turnTime));
+        bar.setAttribute('aria-valuenow', String(state.turnSecondsRemaining));
+        bar.setAttribute('aria-label', label.textContent);
+    }
+}
+
+function updateTurnCountdownDisplay() {
+    updateTurnTimerVisuals();
+}
+
+function startTurnCountdownSync(turnEndsAt, fallbackSeconds) {
+    clearTurnCountdown();
+    state.turnEndsAt = turnEndsAt ?? Date.now() + fallbackSeconds * 1000;
+
+    const tick = () => {
+        const remainingMs = Math.max(0, state.turnEndsAt - Date.now());
+        applyTurnSecondsRemaining(Math.ceil(remainingMs / 1000));
+        if (remainingMs <= 0) clearTurnCountdown();
+    };
+
+    tick();
+    state.turnTimerId = setInterval(tick, 500);
+}
+
+function applyTurnTimingFromServer(data) {
+    if (data.turnEndsAt != null) {
+        startTurnCountdownSync(data.turnEndsAt, data.turnSecondsRemaining ?? 0);
+        return;
+    }
+    if (data.turnSecondsRemaining != null) {
+        applyTurnSecondsRemaining(data.turnSecondsRemaining);
     }
 }
 
@@ -343,8 +435,17 @@ function handleServerMessage(data) {
             state.mySecretVisible = false;
             renderMySecretDisplay();
             updateTurnUI(data.isMyTurn);
+            applyTurnTimingFromServer(data);
             document.getElementById('attempts-left').textContent =
                 data.attemptsLeft ?? formatAttemptsLeft(state.gameSettings?.maxAttempts ?? 10);
+            break;
+
+        case 'turnTick':
+            if (data.isMyTurn != null) state.isMyGuessTurn = data.isMyTurn;
+            if (data.turnEndsAt != null) state.turnEndsAt = data.turnEndsAt;
+            applyTurnSecondsRemaining(
+                data.secondsRemaining ?? Math.ceil((state.turnEndsAt - Date.now()) / 1000),
+            );
             break;
 
         case 'turnUpdate':
@@ -361,9 +462,11 @@ function handleServerMessage(data) {
             }
             document.getElementById('attempts-left').textContent = String(data.attemptsLeft);
             updateTurnUI(data.isMyTurn);
+            applyTurnTimingFromServer(data);
             break;
 
         case 'gameOver': {
+            clearTurnCountdown();
             const won = data.won ?? data.winner === 'Tu';
             showScreen('screen-end');
             document.getElementById('end-message').textContent = won ? tr('end.won') : tr('end.lost');
@@ -390,6 +493,7 @@ function handleServerMessage(data) {
 
 function returnToRoom() {
     clearSetupTimer();
+    clearTurnCountdown();
     state.setupAutoSubmitSent = false;
     state.mySecret = '';
     state.mySecretVisible = false;
@@ -647,6 +751,7 @@ function startSetupSync(setupEndsAt, fallbackSeconds) {
 }
 
 function updateTurnUI(isMyTurn) {
+    state.isMyGuessTurn = isMyTurn;
     const indicator = document.getElementById('turn-indicator');
     const guessArea = document.getElementById('form-guess');
 
@@ -661,6 +766,7 @@ function updateTurnUI(isMyTurn) {
         indicator.classList.remove('turn-indicator--mine');
         guessArea.classList.add('hidden');
     }
+    updateTurnCountdownDisplay();
 }
 
 function updateTurnFromDom() {
