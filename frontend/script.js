@@ -1,6 +1,6 @@
 // CAMBIA ESTA URL por la URL de tu servidor backend (Render, Railway, etc.)
 // Si lo pruebas en local, usa 'ws://localhost:8080'
-const WS_URL = 'wss://tu-servidor-backend.onrender.com'; 
+const WS_URL = 'wss://numix-backend-gt7g.onrender.com'; 
 
 let ws;
 let playerName = '';
