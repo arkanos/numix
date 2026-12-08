@@ -61,8 +61,8 @@
                             <input type="number" id="set-digits" value="4" min="2" max="8" inputmode="numeric">
                         </label>
                         <label class="field">
-                            <span class="field-label">Intentos máx. (−1 = ∞)</span>
-                            <input type="number" id="set-attempts" value="10" inputmode="numeric">
+                            <span class="field-label">Intentos máx. (0 = ∞)</span>
+                            <input type="number" id="set-attempts" value="10" min="0" inputmode="numeric">
                         </label>
                         <label class="field">
                             <span class="field-label">Tiempo por turno (s)</span>
@@ -109,7 +109,7 @@
                 <h2 id="turn-indicator" class="screen-title turn-indicator">Turno del oponente</h2>
                 <p class="meta-line">Intentos restantes: <strong id="attempts-left">10</strong></p>
                 <div id="game-board" class="game-board" aria-label="Historial de intentos"></div>
-                <form id="guess-area" class="form-stack guess-form hidden">
+                <form id="form-guess" class="form-stack guess-form hidden">
                     <label class="field">
                         <span class="field-label">Tu intento</span>
                         <input type="text" id="input-guess" inputmode="numeric" pattern="[0-9]+" autocomplete="off" required>

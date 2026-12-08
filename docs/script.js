@@ -57,7 +57,7 @@ function showScreen(screenId) {
 }
 
 function formatAttemptsLeft(maxAttempts, used = 0) {
-    if (maxAttempts === -1) return '∞';
+    if (maxAttempts === 0) return '∞';
     return String(Math.max(0, maxAttempts - used));
 }
 
@@ -127,15 +127,22 @@ function handleServerMessage(data) {
             document.getElementById('btn-ready').classList.toggle('hidden', data.players.length !== 2);
             break;
 
+        case 'readyAck':
+            setReadyWaiting(true);
+            break;
+
         case 'gameStart':
             state.gameSettings = data.settings;
             showScreen('screen-setup');
             configureDigitInputs(data.settings.digits);
+            document.getElementById('secret-status').textContent = 'Elige tu número y confirma.';
+            document.getElementById('btn-submit-secret').disabled = false;
             startSetupTimer(data.setupSeconds ?? data.settings?.turnTime ?? 30);
             break;
 
         case 'secretConfirmed':
             document.getElementById('secret-status').textContent = 'Confirmado. Esperando oponente…';
+            document.getElementById('btn-submit-secret').disabled = true;
             clearSetupTimer();
             break;
 
@@ -172,8 +179,15 @@ function handleServerMessage(data) {
     }
 }
 
+function setReadyWaiting(waiting) {
+    const btn = document.getElementById('btn-ready');
+    btn.disabled = waiting;
+    btn.textContent = waiting ? 'Esperando oponente…' : '¡Listo!';
+}
+
 function enterRoom(roomId, password) {
     state.currentRoomId = roomId;
+    setReadyWaiting(false);
     document.getElementById('room-id-display').textContent = roomId;
     const passRow = document.getElementById('room-pass-display').closest('.room-meta-row');
     const passEl = document.getElementById('room-pass-display');
@@ -288,7 +302,7 @@ function startSetupTimer(seconds) {
 
 function updateTurnUI(isMyTurn) {
     const indicator = document.getElementById('turn-indicator');
-    const guessArea = document.getElementById('guess-area');
+    const guessArea = document.getElementById('form-guess');
 
     if (isMyTurn) {
         indicator.textContent = '¡Tu turno!';
@@ -326,7 +340,7 @@ function readRoomSettingsFromForm() {
 
     return {
         digits: Number.isFinite(digits) ? digits : 4,
-        maxAttempts: Number.isFinite(maxAttempts) ? maxAttempts : 10,
+        maxAttempts: Number.isFinite(maxAttempts) ? Math.max(0, maxAttempts) : 10,
         turnTime: Number.isFinite(turnTime) ? turnTime : 30,
     };
 }
